@@ -348,7 +348,7 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
                     <Btn
                       variant="ghost"
                       size="sm"
-                      disabled={s.cp < 1 || s.rings < 90}
+                      disabled={s.cp < 1 || s.rings < 55}
                       onClick={() => a.runOp("broadcast", sel)}
                     >
                       📺 ИНФОКАМПАНИЯ
@@ -410,7 +410,7 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
                     <Btn
                       variant="ghost"
                       size="sm"
-                      disabled={s.cp < 1 || s.rings < 120}
+                      disabled={s.cp < 1 || s.rings < 70}
                       onClick={() => a.runOp("sabotage", sel)}
                     >
                       💣 ДИВЕРСИЯ

@@ -128,8 +128,8 @@ export function OpsTab({ s, a }: { s: GameState; a: GameActions }) {
             />
             <div className="mt-2 space-y-1 font-mono2 text-[10px] text-zinc-400">
               <div>• Растёт каждый ход: от числа секторов, акта и агрессивных действий.</div>
-              <div>• Отражённый рейд: −4 · Потеря сектора: +6 · Провал штурма: +9.</div>
-              <div>• Снижают: Egg Decoy (−18), Ложный флаг (−25), Вещательные центры.</div>
+              <div>• Отражённый рейд: −4 · Потеря сектора: +3 · Провал штурма: +4.</div>
+              <div>• Снижают: Egg Decoy, False Flag, Counterintel, Pacify, Broadcast Centers и пленные герои.</div>
               <div className="text-red-400">• При 100% объединённый флот штурмует Death Egg. Поражение.</div>
             </div>
           </Panel>
