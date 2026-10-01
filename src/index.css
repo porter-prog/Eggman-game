@@ -191,6 +191,42 @@ body {
   animation: shake 0.4s ease-in-out;
 }
 
+
+
+/* ------------------------------------------------------------- tactical map */
+
+@keyframes routeFlow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+.map-route-flow {
+  animation: routeFlow 9s linear infinite;
+}
+
+@keyframes mapSweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.map-radar-sweep {
+  animation: mapSweep 9s linear infinite;
+  transform-origin: 50% 50%;
+}
+
+@keyframes mapNodeHum {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+.map-node-hum {
+  animation: mapNodeHum 2.8s ease-in-out infinite;
+}
+
 /* ------------------------------------------------------------- scrollbars */
 
 * {

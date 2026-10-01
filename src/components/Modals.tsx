@@ -1,5 +1,6 @@
-import { UNIT_MAP, ZONE_MAP } from "../game/data";
+import { UNIT_MAP, ZONES, ZONE_MAP } from "../game/data";
 import { EVENT_MAP } from "../game/events";
+import { energyUse, production } from "../game/engine";
 import type { BattleReport, GameState } from "../game/types";
 import { Btn, Chip, Portrait, cx } from "./ui";
 
@@ -11,6 +12,29 @@ export function TurnReportModal({
   onClose: () => void;
 }) {
   const good = s.reports.every((r) => r.win);
+  const hotZones = ZONES.filter(
+    (z) => z.id !== "deathegg" && s.zones[z.id]?.owner === "eggman" && s.zones[z.id].threat >= 70,
+  ).sort((a, b) => s.zones[b.id].threat - s.zones[a.id].threat);
+  const p = production(s);
+  const use = energyUse(s);
+  const reserve = Object.values(s.reserve).reduce((a, b) => a + b, 0);
+  const advice = [
+    use > p.energy
+      ? `⚡ Энергокризис ${p.energy}/${use}: стройте EGG POWER PLANT / EGG BATTERY / CHAOS REACTOR или временно прекратите массовую сборку.`
+      : null,
+    hotZones.length
+      ? `😤 Риск восстания: ${hotZones.slice(0, 3).map((z) => z.name).join(", ")}. Нужны Broadcast, Pacify, Barracks, Media Hub или гарнизон.`
+      : null,
+    s.globalThreat >= 75
+      ? "🔥 Глобальная угроза критична: используйте Egg Decoy, Counterintelligence, False Flag, Egg Prison и Broadcast Centers."
+      : null,
+    reserve < 100
+      ? `🤖 Резерв низкий (${reserve}): запустите массовую сборку дешёвых Badniks или перебросьте гарнизоны осторожнее.`
+      : null,
+    (s.eggman?.integrity ?? 100) < 55
+      ? `🥚 Egg Mobile повреждён (${s.eggman?.integrity ?? 0}%): держите Eggman на Death Egg для быстрого ремонта.`
+      : null,
+  ].filter(Boolean) as string[];
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
       <div className="animate-pop max-h-[88vh] w-full max-w-2xl overflow-y-auto border border-red-700/70 bg-zinc-950/95 p-4 glow-red">
@@ -33,6 +57,59 @@ export function TurnReportModal({
             </div>
           ))}
         </div>
+
+
+        {advice.length > 0 && (
+          <div className="mt-4 border border-cyan-700/60 bg-cyan-950/20 p-2">
+            <div className="font-display text-[11px] tracking-[0.2em] text-cyan-300">
+              РЕКОМЕНДАЦИИ ШТАБА
+            </div>
+            <div className="mt-1 space-y-1 font-mono2 text-[10px] text-zinc-300">
+              {advice.map((line, i) => (
+                <div key={i} className="border-l-2 border-cyan-700/70 pl-2">
+                  {line}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {(s.threatLog.length > 0 || hotZones.length > 0) && (
+          <div className="mt-4 grid gap-2 md:grid-cols-2">
+            {s.threatLog.length > 0 && (
+              <div className="border border-orange-700/60 bg-orange-950/20 p-2">
+                <div className="font-display text-[11px] tracking-[0.2em] text-orange-300">
+                  ДИНАМИКА УГРОЗЫ
+                </div>
+                <div className="mt-1 space-y-0.5 font-mono2 text-[10px] text-zinc-300">
+                  {s.threatLog.map((x, i) => (
+                    <div key={i} className="flex justify-between gap-2">
+                      <span>{x.label}</span>
+                      <span className={x.delta > 0 ? "text-red-300" : "text-emerald-300"}>
+                        {x.delta > 0 ? "+" : ""}{x.delta}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {hotZones.length > 0 && (
+              <div className="border border-red-700/60 bg-red-950/20 p-2">
+                <div className="font-display text-[11px] tracking-[0.2em] text-red-300">
+                  РИСК ВОССТАНИЯ
+                </div>
+                <div className="mt-1 space-y-0.5 font-mono2 text-[10px] text-zinc-300">
+                  {hotZones.slice(0, 5).map((z) => (
+                    <div key={z.id} className="flex justify-between gap-2">
+                      <span>{z.name}</span>
+                      <span className="text-red-300">{Math.round(s.zones[z.id].threat)}%</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {s.reports.length > 0 && (
           <div className="mt-4 space-y-2">
