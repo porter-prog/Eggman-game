@@ -65,7 +65,7 @@ export function IntelTab({ s }: { s: GameState }) {
                     <div className="mt-1 font-mono2 text-[10px] text-zinc-500">
                       Позиция:{" "}
                       {hs.captured
-                        ? "Эгг-Призон, стазис"
+                        ? "Egg Prison, стазис"
                         : !active
                           ? `резерв Restoration (с акта ${h.act})`
                           : radar
@@ -119,7 +119,7 @@ export function IntelTab({ s }: { s: GameState }) {
             </div>
           </Panel>
 
-          <Panel title="СОСТАВ ВООРУЖЁННЫХ СИЛ" icon="🤖">
+          <Panel title="СОСТАВ ВООROUGEЁННЫХ СИЛ" icon="🤖">
             <div className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
               {Object.entries(roster)
                 .filter(([, n]) => n > 0)

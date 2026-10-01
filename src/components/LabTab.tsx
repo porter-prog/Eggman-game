@@ -181,7 +181,7 @@ export function LabTab({ s, a }: { s: GameState; a: GameActions }) {
 
         {/* ------------------------------------------------------ death egg */}
         <div className="space-y-3">
-          <Panel title="ПРОГРАММА «ДЭТ ЭГГ»" icon="🛰">
+          <Panel title="ПРОГРАММА «DEATH EGG»" icon="🛰">
             <div className="flex items-center justify-center py-2">
               <div className={cx(ready ? "animate-floaty" : "opacity-85")}>
                 <DeathEggArt size={150} glow={s.deathEgg >= 60} />
@@ -196,7 +196,7 @@ export function LabTab({ s, a }: { s: GameState; a: GameActions }) {
             />
             <div className="mt-2 space-y-1 font-mono2 text-[10px] text-zinc-400">
               <div>
-                Хаос-Изумруды:{" "}
+                Chaos Emeralds:{" "}
                 <span className="text-emerald-300">
                   {s.emeralds}/{EMERALDS_TOTAL}
                 </span>
@@ -223,7 +223,7 @@ export function LabTab({ s, a }: { s: GameState; a: GameActions }) {
                 onClick={a.launch}
                 className={ready ? "animate-pulse" : ""}
               >
-                🚀 АКТИВИРОВАТЬ ДЭТ ЭГГ
+                🚀 АКТИВИРОВАТЬ DEATH EGG
               </Btn>
               {!ready && (
                 <div className="font-mono2 text-[10px] text-zinc-500">

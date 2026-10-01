@@ -33,13 +33,16 @@ const ZONE_ICON: Record<string, string> = {
   aquatic: "🌊",
   mystic: "🗿",
   chemical: "🧪",
+  railcanyon: "🛤",
   casino: "🎰",
   icecap: "🏔",
   lavareef: "🌋",
   hidden: "🛕",
+  pumpkin: "🎃",
   sky: "☁️",
   angel: "🏝",
   city: "🏙",
+  grandmetro: "🌐",
   ark: "🚀",
   deathegg: "🛰",
 };
@@ -58,10 +61,10 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
   const garrisonCount = Object.values(zs?.garrison ?? {}).reduce((x, y) => x + y, 0);
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto p-3 lg:flex-row lg:overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-3 lg:flex-row lg:overflow-hidden">
       {/* ------------------------------------------------------------- map */}
-      <div className="relative flex-1 border border-zinc-700/70 bg-black/40">
-        <div className="relative aspect-[16/10] w-full">
+      <div className="relative min-h-[460px] flex-1 overflow-hidden border border-zinc-700/70 bg-black/40 lg:min-h-0">
+        <div className="relative h-full min-h-[460px] w-full overflow-hidden lg:min-h-0">
           <MapBackdrop />
           <div className="scanlines pointer-events-none absolute inset-0" />
 
@@ -110,7 +113,10 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
               <button
                 key={z.id}
                 onClick={() => setSel(z.id)}
-                style={{ left: `${z.x}%`, top: `${z.y}%` }}
+                style={{
+                  left: `clamp(56px, ${z.x}%, calc(100% - 76px))`,
+                  top: `clamp(42px, ${z.y}%, calc(100% - 58px))`,
+                }}
                 className={cx(
                   "group absolute -translate-x-1/2 -translate-y-1/2 transition-transform hover:z-20 hover:scale-110",
                   sel === z.id && "z-20 scale-110",
@@ -173,7 +179,7 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
                     </span>
                   )}
                 </div>
-                <div className="mt-1 whitespace-nowrap text-center font-display text-[8.5px] tracking-widest text-zinc-300">
+                <div className="pointer-events-none absolute left-1/2 top-full mt-1 w-28 -translate-x-1/2 text-center font-display text-[8px] leading-tight tracking-wider text-zinc-300 sm:text-[8.5px]">
                   {z.name}
                 </div>
               </button>

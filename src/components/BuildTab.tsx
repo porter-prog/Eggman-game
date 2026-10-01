@@ -19,6 +19,8 @@ const FILTERS: { id: UnitRole | "all"; label: string }[] = [
   { id: "air", label: "АВИАЦИЯ" },
   { id: "water", label: "АМФИБИИ" },
   { id: "heavy", label: "ТЯЖЁЛЫЕ" },
+  { id: "artillery", label: "АРТИЛЛЕРИЯ" },
+  { id: "recon", label: "РАЗВЕДКА" },
   { id: "elite", label: "ЭЛИТА" },
 ];
 
@@ -114,7 +116,6 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
                     <div className="font-display text-[12px] tracking-wider text-zinc-100">
                       {u.name}
                     </div>
-                    <div className="font-mono2 text-[9px] text-zinc-600">{u.en}</div>
                     <div className="font-mono2 text-[10px] text-zinc-500">
                       {ROLE_INFO[u.role]?.icon} {u.tag} · ⚔{u.atk} 🛡{u.def} ⚡{u.upkeep} 🔧{u.build}
                     </div>

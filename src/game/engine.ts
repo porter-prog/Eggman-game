@@ -31,7 +31,7 @@ import type {
   ZoneState,
 } from "./types";
 
-export const SAVE_KEY = "eggman-empire-save-v2";
+export const SAVE_KEY = "eggman-empire-save-v3";
 
 function clone<T>(v: T): T {
   return structuredClone(v);
@@ -55,6 +55,26 @@ export function log(
   if (s.log.length > 160) s.log.pop();
 }
 
+function clamp(n: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, n));
+}
+
+/** Изменить мировую угрозу прозрачно: причина сохраняется в отчёте хода. */
+function changeThreat(s: GameState, delta: number, label: string) {
+  if (!Number.isFinite(delta) || Math.abs(delta) < 0.01) return;
+  const before = s.globalThreat;
+  s.globalThreat = clamp(s.globalThreat + delta, 0, 100);
+  const real = s.globalThreat - before;
+  if (Math.abs(real) >= 0.01) {
+    s.threatLog.push({ label, delta: Math.round(real * 10) / 10 });
+  }
+}
+
+function brownoutBattleMult(s: GameState) {
+  if (!isBrownout(s)) return 1;
+  return s.researched.includes("grid") ? 0.8 : 0.65;
+}
+
 /* ------------------------------------------------------------------ setup */
 
 export function createGame(diff: Difficulty): GameState {
@@ -63,7 +83,7 @@ export function createGame(diff: Difficulty): GameState {
     zones[z.id] = {
       owner: z.id === HQ_ID ? "eggman" : "neutral",
       garrison: {},
-      structures: [],
+      structures: z.id === HQ_ID ? ["factory", "battery"] : [],
       threat: 0,
       heldTurns: 0,
       emeraldTaken: false,
@@ -81,11 +101,12 @@ export function createGame(diff: Difficulty): GameState {
     diff,
     turn: 1,
     act: 1,
-    rings: 320,
-    scrap: 70,
+    rings: 360,
+    scrap: 85,
     science: 12,
     chaos: 0,
-    reserve: { motobug: 3, chopper: 2 },
+    intel: 0,
+    reserve: { motobug: 3, chopper: 2, crabmeat: 2 },
     zones,
     techProgress: {},
     researched: [],
@@ -96,9 +117,9 @@ export function createGame(diff: Difficulty): GameState {
     emeralds: 0,
     deathEgg: 0,
     globalThreat: 8,
+    threatLog: [],
     doctrine: null,
     doctrineOffered: false,
-    intel: 0,
     log: [],
     usedEvents: [],
     pendingEvent: null,
@@ -109,13 +130,16 @@ export function createGame(diff: Difficulty): GameState {
     battlesWon: 0,
     battlesLost: 0,
     capturedHeroes: 0,
+    releasedHeroes: 0,
     launches: 0,
     status: "play",
     ending: null,
+    endCause: null,
     lastRaidTargets: [],
     seenInterludes: [],
+    disinfo: 0,
   };
-  log(s, "Дэт Эгг выведен на геосинхронную орбиту. Операция «Империя» начата.", "story");
+  log(s, "Death Egg выведен на геосинхронную орбиту. Операция «Империя» начата.", "story");
   return s;
 }
 
@@ -173,14 +197,14 @@ export function mods(s: GameState) {
     m.unitDiscount += dm.unitDiscount ?? 0;
     m.threatGrowth += dm.threatGrowth ?? 0;
   }
-  m.unrest = Math.min(0.75, m.unrest);
-  m.threatGrowth = Math.min(0.6, m.threatGrowth);
+  m.unrest = clamp(m.unrest, 0, 0.75);
+  m.threatGrowth = clamp(m.threatGrowth, -0.5, 0.75);
   return m;
 }
 
 /* ----------------------------------------------------------------- supply */
 
-/** Зоны, связанные с ДЭТ ЭГГОМ цепочкой контролируемых секторов.
+/** Зоны, связанные с DEATH EGGОМ цепочкой контролируемых секторов.
  *  Депо и технология логистики расширяют радиус «проброса» через чужие зоны. */
 export function computeSupply(s: GameState): Record<string, boolean> {
   const range = 0 + mods(s).supplyRange;
@@ -280,6 +304,15 @@ export function energyUse(s: GameState) {
   return u;
 }
 
+export function intelIncome(s: GameState) {
+  let v = mods(s).intel;
+  for (const zs of Object.values(s.zones)) {
+    if (zs.owner !== "eggman") continue;
+    for (const stId of zs.structures) v += STRUCT_MAP[stId]?.intel ?? 0;
+  }
+  return v;
+}
+
 export function isBrownout(s: GameState) {
   return energyUse(s) > production(s).energy;
 }
@@ -352,7 +385,7 @@ export function forceAtk(s: GameState, force: Record<string, number>, zoneId?: s
     if (!u) continue;
     atk += u.atk * n * (zoneId ? terrainMult(zoneId, u.role) : 1);
   }
-  return atk * (1 + mods(s).atk) * (isBrownout(s) ? 0.65 : 1);
+  return atk * (1 + mods(s).atk) * brownoutBattleMult(s);
 }
 
 export function forceAntiFort(force: Record<string, number>) {
@@ -385,7 +418,7 @@ export function garrisonDef(s: GameState, zoneId: string) {
     fortMult(s, zoneId) *
     vetMult(zs) *
     supply *
-    (isBrownout(s) ? 0.65 : 1)
+    brownoutBattleMult(s)
   );
 }
 
@@ -614,7 +647,7 @@ export function assault(
     zs.garrison = {};
     for (const [id, n] of Object.entries(survivors)) zs.garrison[id] = n;
     zs.owner = "eggman";
-    zs.threat = 22;
+    zs.threat = s.act === 1 ? 12 : 18;
     zs.heldTurns = 0;
     zs.heroId = null;
     zs.sabotage = 0;
@@ -632,7 +665,7 @@ export function assault(
       notes.push(`${HERO_MAP[heroHere].name} выбит с позиции и вне игры 2 хода. Счёт личный.`);
     }
     s.battlesWon += 1;
-    s.globalThreat = Math.min(100, s.globalThreat + 4);
+    changeThreat(s, 2, "успешный штурм");
     refreshSupply(s);
     log(s, `СЕКТОР ВЗЯТ: ${z.name}.`, "good");
   } else {
@@ -641,7 +674,7 @@ export function assault(
     }
     if (heroHere) s.heroes[heroHere].grudge += 1;
     s.battlesLost += 1;
-    s.globalThreat = Math.min(100, s.globalThreat + 9);
+    changeThreat(s, 4, "провал штурма");
     log(s, `ШТУРМ ОТБИТ: ${z.name}. Оборона устояла.`, "bad");
   }
 
@@ -729,6 +762,8 @@ export interface OpDef {
   icon: string;
   rings: number;
   science?: number;
+  intel?: number;
+  chaos?: number;
   cp: number;
   target: "zone" | "enemyZone" | "none";
   tech?: string;
@@ -739,12 +774,12 @@ export interface OpDef {
 export const OPS: OpDef[] = [
   {
     id: "decoy",
-    name: "ОПЕРАЦИЯ «ЭГГ-ПРИМАНКА»",
+    name: "ОПЕРАЦИЯ «EGG DECOY»",
     icon: "🎈",
     rings: 140,
     cp: 1,
     target: "none",
-    desc: "Ложный конвой с макетом Эгг-Мобиля уводит силы Restoration в пустой сектор.",
+    desc: "Ложный конвой с макетом Egg Mobile уводит силы Restoration в пустой сектор.",
     hint: "Глобальная угроза −18 · один герой теряет ход",
   },
   {
@@ -774,8 +809,8 @@ export const OPS: OpDef[] = [
     rings: 130,
     cp: 1,
     target: "none",
-    desc: "Группа Эгг-Призона проводит задержание героя с применением стазис-капсулы.",
-    hint: "Нужен Эгг-Призон · шанс ~40% (+20% с Метал Соником)",
+    desc: "Группа Egg Prisonа проводит задержание героя с применением стазис-капсулы.",
+    hint: "Нужен Egg Prison · шанс ~40% (+20% с Metal Sonicом)",
   },
   {
     id: "bribe",
@@ -800,6 +835,43 @@ export const OPS: OpDef[] = [
     desc: "Инсценировка нападения героев на гражданский конвой. Пресса делает остальное.",
     hint: "Угроза −25 · недовольство −12 во всех секторах · риск разоблачения 25%",
   },
+
+  {
+    id: "pacify",
+    name: "ТОЧЕЧНАЯ ПАЦИФИКАЦИЯ",
+    icon: "🕊️",
+    rings: 70,
+    intel: 1,
+    cp: 1,
+    target: "zone",
+    tech: "intel1",
+    desc: "Адресная работа с лидерами сопротивления: компромат, субсидии, парочка очень убедительных дронов.",
+    hint: "Недовольство −28 · глобальная угроза −4",
+  },
+  {
+    id: "counterintel",
+    name: "КОНТРРАЗВЕДЫВАТЕЛЬНАЯ СЕТЬ",
+    icon: "🕵️",
+    rings: 80,
+    intel: 2,
+    cp: 1,
+    target: "none",
+    tech: "intel1",
+    desc: "Фальшивые маршруты конвоев, поддельные частоты и сотня приманок размером с Sonic.",
+    hint: "Угроза −8 · следующие рейды героев слабее",
+  },
+  {
+    id: "orbitalstrike",
+    name: "ОРБИТАЛЬНЫЙ УДАР ECLIPSE",
+    icon: "☄️",
+    rings: 160,
+    chaos: 2,
+    cp: 1,
+    target: "enemyZone",
+    tech: "eclipse",
+    desc: "Точечный импульс прототипа Eclipse Cannon. Формально это не штурм. Фактически — сектор после этого спорить не любит.",
+    hint: "Оборона цели −45% · герой в зоне ранен · угроза +6",
+  },
   {
     id: "blackout",
     name: "ЭНЕРГЕТИЧЕСКАЯ БЛОКАДА",
@@ -822,6 +894,10 @@ export function runOp(state: GameState, opId: string, zoneId?: string): Result {
   if (s.rings < op.rings) return err(state, `Не хватает колец: ${op.rings - s.rings}`);
   if (op.science && s.science < op.science)
     return err(state, `Не хватает науки: ${op.science - s.science}`);
+  if (op.intel && s.intel < op.intel)
+    return err(state, `Не хватает разведданных: ${op.intel - s.intel}`);
+  if (op.chaos && s.chaos < op.chaos)
+    return err(state, `Не хватает энергии Хаоса: ${op.chaos - s.chaos}`);
 
   const zs = zoneId ? s.zones[zoneId] : null;
   if (op.target === "zone" && (!zs || zs.owner !== "eggman"))
@@ -832,6 +908,8 @@ export function runOp(state: GameState, opId: string, zoneId?: string): Result {
   const pay = () => {
     s.rings -= op.rings;
     s.science -= op.science ?? 0;
+    s.intel -= op.intel ?? 0;
+    s.chaos -= op.chaos ?? 0;
     s.cp -= op.cp;
   };
 
@@ -860,10 +938,40 @@ export function runOp(state: GameState, opId: string, zoneId?: string): Result {
       log(s, `Диверсия: оборона ${ZONE_MAP[zoneId!].name} ослаблена на 30%.`, "good");
       return { state: s, ok: true };
     }
+    case "pacify": {
+      pay();
+      zs!.threat = Math.max(0, zs!.threat - 28);
+      changeThreat(s, -4, "точечная пацификация");
+      log(s, `ПАЦИФИКАЦИЯ: ${ZONE_MAP[zoneId!].name} успокоен. Недовольство −28.`, "good");
+      return { state: s, ok: true };
+    }
+    case "counterintel": {
+      pay();
+      s.disinfo += 4;
+      changeThreat(s, -8, "контрразведка");
+      const active = HEROES.filter(
+        (h) => s.act >= h.act && !s.heroes[h.id].captured && s.heroes[h.id].cooldown <= 0,
+      );
+      if (active.length) s.heroes[pick(active).id].cooldown = 1;
+      log(s, "Контрразведка запустила ложные следы: угроза −8, ближайшие рейды героев ослаблены.", "good");
+      return { state: s, ok: true };
+    }
+    case "orbitalstrike": {
+      pay();
+      zs!.sabotage = Math.min(0.6, zs!.sabotage + 0.45);
+      if (zs!.heroId) {
+        const hs = s.heroes[zs!.heroId];
+        hs.cooldown = Math.max(hs.cooldown, 1);
+        hs.hits += 1;
+      }
+      changeThreat(s, 6, "орбитальный удар Eclipse");
+      log(s, `ECLIPSE STRIKE: ${ZONE_MAP[zoneId!].name} подавлен, оборона −45%.`, "good");
+      return { state: s, ok: true };
+    }
     case "blackout": {
       pay();
       zs!.sabotage = Math.min(0.5, zs!.sabotage + 0.22);
-      s.globalThreat = Math.min(100, s.globalThreat + 4);
+      changeThreat(s, 4, "энергетическая блокада");
       log(s, `Блокада: ${ZONE_MAP[zoneId!].name} обесточен, оборона −22%.`, "good");
       return { state: s, ok: true };
     }
@@ -876,7 +984,7 @@ export function runOp(state: GameState, opId: string, zoneId?: string): Result {
     }
     case "decoy": {
       pay();
-      s.globalThreat = Math.max(0, s.globalThreat - 18);
+      changeThreat(s, -18, "Egg Decoy");
       const free = HEROES.filter(
         (h) => s.act >= h.act && !s.heroes[h.id].captured && s.heroes[h.id].cooldown <= 0,
       );
@@ -890,18 +998,18 @@ export function runOp(state: GameState, opId: string, zoneId?: string): Result {
     case "falseflag": {
       pay();
       if (Math.random() < 0.25) {
-        s.globalThreat = Math.min(100, s.globalThreat + 14);
+        changeThreat(s, 14, "операция разоблачена");
         log(s, "Операция «Ложный флаг» раскрыта прессой! Угроза +14.", "bad");
         return { state: s, ok: true };
       }
-      s.globalThreat = Math.max(0, s.globalThreat - 25);
+      changeThreat(s, -25, "ложный флаг");
       for (const id of ownedZoneIds(s))
         s.zones[id].threat = Math.max(0, s.zones[id].threat - 12);
       log(s, "«Ложный флаг» удался: общественность винит героев. Угроза −25.", "good");
       return { state: s, ok: true };
     }
     case "capture": {
-      if (!hasStruct(s, "prison")) return err(state, "Требуется Эгг-Призон");
+      if (!hasStruct(s, "prison")) return err(state, "Требуется Egg Prison");
       const free = HEROES.filter((h) => s.act >= h.act && !s.heroes[h.id].captured);
       if (!free.length) return err(state, "Нет доступных целей");
       pay();
@@ -913,10 +1021,10 @@ export function runOp(state: GameState, opId: string, zoneId?: string): Result {
         const h = pick(free);
         s.heroes[h.id].captured = true;
         s.capturedHeroes += 1;
-        s.globalThreat = Math.max(0, s.globalThreat - 12);
+        changeThreat(s, -12, "герой захвачен");
         log(s, `${h.name} ЗАДЕРЖАН и помещён в стазис-капсулу. Угроза −12.`, "good");
       } else {
-        s.globalThreat = Math.min(100, s.globalThreat + 7);
+        changeThreat(s, 7, "операция провалена");
         log(s, "Операция «Захват» сорвана. Цель ушла. Угроза +7.", "bad");
       }
       return { state: s, ok: true };
@@ -946,7 +1054,7 @@ export function fundDeathEgg(state: GameState): Result {
   s.rings -= 100;
   s.scrap -= 20;
   s.deathEgg = Math.min(cap, s.deathEgg + 8);
-  log(s, `Монтаж Дэт Эгга: готовность ${s.deathEgg}%.`, "good");
+  log(s, `Монтаж Death Egg: готовность ${s.deathEgg}%.`, "good");
   return { state: s, ok: true };
 }
 
@@ -959,7 +1067,7 @@ export function canLaunch(s: GameState) {
 export function launchBlockers(s: GameState): string[] {
   const out: string[] = [];
   if (s.act < 5) out.push(`Акт V не начат (сейчас ${s.act})`);
-  if (s.emeralds < EMERALDS_TOTAL) out.push(`Изумруды ${s.emeralds}/${EMERALDS_TOTAL}`);
+  if (s.emeralds < EMERALDS_TOTAL) out.push(`Emerald ${s.emeralds}/${EMERALDS_TOTAL}`);
   if (s.deathEgg < 100) out.push(`Готовность станции ${s.deathEgg}%`);
   return out;
 }
@@ -970,7 +1078,7 @@ export function launchDeathEgg(state: GameState): Result {
   s.status = "final";
   s.launches += 1;
   s.pendingCutscene = { dialogues: ACTS[4].intro, kind: "act" };
-  log(s, "ДЭТ ЭГГ АКТИВИРОВАН. Финальная фаза операции.", "story");
+  log(s, "DEATH EGG АКТИВИРОВАН. Финальная фаза операции.", "story");
   return { state: s, ok: true };
 }
 
@@ -979,12 +1087,13 @@ export function finishFinalBattle(state: GameState, win: boolean): Result {
   if (win) {
     s.status = "over";
     s.ending = "victory";
+    s.endCause = "Eggmanland открыт. Планета перешла под административный контроль империи.";
     s.pendingCutscene = { dialogues: ENDING_VICTORY, kind: "ending" };
-    log(s, "ЭГГМАНЛЕНД. Планета переходит под администрацию империи.", "story");
+    log(s, "EGGMANLAND. Планета переходит под администрацию империи.", "story");
   } else {
     s.status = "play";
     s.deathEgg = 55;
-    s.globalThreat = Math.min(94, s.globalThreat + 10);
+    changeThreat(s, 10, "отступление Death Egg");
     s.pendingCutscene = { dialogues: RETREAT, kind: "act" };
     log(s, "Станция повреждена и отведена на ремонт. Готовность сброшена до 55%.", "bad");
   }
@@ -1004,6 +1113,9 @@ export function applyEventChoice(
   s.rings = Math.max(0, s.rings);
   s.scrap = Math.max(0, s.scrap);
   s.science = Math.max(0, s.science);
+  s.chaos = Math.max(0, s.chaos);
+  s.intel = Math.max(0, s.intel);
+  s.globalThreat = clamp(s.globalThreat, 0, 100);
   refreshSupply(s);
   log(s, text, "info");
   s.summary.push(text);
@@ -1017,38 +1129,41 @@ export function objectives(s: GameState): { text: string; done: boolean }[] {
   switch (s.act) {
     case 1:
       return [
-        { text: "Взять ГРИН ХИЛЛ ЗОУН", done: own("greenhill") },
-        { text: "Взять МАРБЛ ЗОУН", done: own("marble") },
+        { text: "Взять GREEN HILL", done: own("greenhill") },
+        { text: "Взять MARBLE ZONE", done: own("marble") },
         {
-          text: "Ввести в строй РОБО-ЗАВОД",
+          text: "Ввести в строй ROBO-FACTORY",
           done: Object.values(s.zones).some((z) => z.structures.includes("factory")),
         },
       ];
     case 2:
       return [
-        { text: "Взять КЕМИКАЛ ПЛАНТ ЗОУН", done: own("chemical") },
-        { text: "Взять КАСИНО НАЙТ ЗОУН", done: own("casino") },
+        { text: "Взять CHEMICAL PLANT", done: own("chemical") },
+        { text: "Взять CASINO NIGHT", done: own("casino") },
         { text: "Принять имперскую доктрину", done: !!s.doctrine },
       ];
     case 3:
       return [
-        { text: "Взять СКАЙ САНКТУАРИ ЗОУН", done: own("sky") },
-        { text: "Взять ЭНДЖЕЛ АЙЛЕНД", done: own("angel") },
-        { text: "Добыть 3 Хаос-Изумруда", done: s.emeralds >= 3 },
+        { text: "Взять LAVA REEF", done: own("lavareef") },
+        { text: "Взять SKY SANCTUARY", done: own("sky") },
+        { text: "Контролировать любой храм: HIDDEN PALACE или PUMPKIN HILL", done: own("hidden") || own("pumpkin") },
+        { text: "Добыть 4 Chaos Emerald", done: s.emeralds >= 4 },
       ];
     case 4:
       return [
-        { text: "Взять ЦЕНТРАЛ СИТИ", done: own("city") },
-        { text: "Взять КОСМО-КОЛОНИЮ АРК", done: own("ark") },
+        { text: "Взять ANGEL ISLAND", done: own("angel") },
+        { text: "Взять CENTRAL CITY", done: own("city") },
+        { text: "Взять GRAND METROPOLIS", done: own("grandmetro") },
+        { text: "Взять SPACE COLONY ARK", done: own("ark") },
         { text: "Изучить 9 технологий", done: s.researched.length >= 9 },
-        { text: "Удерживать 7 секторов", done: ownedZoneIds(s).length >= 7 },
+        { text: "Удерживать 8 наземных секторов", done: ownedZoneIds(s).length >= 8 },
       ];
     default:
       return [
-        { text: `Собрать все ${EMERALDS_TOTAL} Изумрудов`, done: s.emeralds >= EMERALDS_TOTAL },
-        { text: "Довести ДЭТ ЭГГ до 100%", done: s.deathEgg >= 100 },
+        { text: `Собрать ${EMERALDS_TOTAL} Chaos Emerald`, done: s.emeralds >= EMERALDS_TOTAL },
+        { text: "Довести DEATH EGG до 100%", done: s.deathEgg >= 100 },
         {
-          text: "Победить Супер Соника",
+          text: "Победить Super Sonic",
           done: s.status === "over" && s.ending === "victory",
         },
       ];
@@ -1065,6 +1180,7 @@ export function endTurn(state: GameState): GameState {
   const s = clone(state);
   s.reports = [];
   s.summary = [];
+  s.threatLog = [];
   s.lastRaidTargets = [];
   refreshSupply(s);
   const m = mods(s);
@@ -1085,8 +1201,10 @@ export function endTurn(state: GameState): GameState {
   s.scrap += p.scrap;
   s.science += p.science;
   s.chaos += p.chaos;
+  const intel = intelIncome(s);
+  s.intel += intel;
   s.summary.push(
-    `Доход: +${p.rings} колец · +${p.scrap} лома · +${p.science} науки · +${p.chaos} хаоса`,
+    `Доход: +${p.rings} колец · +${p.scrap} лома · +${p.science} науки · +${p.chaos} хаоса · +${intel} разведки`,
   );
 
   /* 3. НИОКР */
@@ -1112,18 +1230,18 @@ export function endTurn(state: GameState): GameState {
   /* 4. изумруды */
   for (const z of ZONES) {
     const zs = s.zones[z.id];
-    if (!z.emerald || zs.owner !== "eggman" || zs.emeraldTaken) continue;
+    if (!z.emerald || zs.owner !== "eggman" || zs.emeraldTaken || s.emeralds >= EMERALDS_TOTAL) continue;
     zs.heldTurns += 1;
     const need = m.emeraldFast ? 1 : 2;
     if (zs.heldTurns >= need) {
       zs.emeraldTaken = true;
       s.emeralds += 1;
       s.chaos += 2;
-      s.globalThreat = Math.min(100, s.globalThreat + 3);
+      changeThreat(s, 3, "извлечение Chaos Emerald");
       s.summary.push(
-        `ХАОС-ИЗУМРУД ИЗВЛЕЧЁН · ${z.name} (${s.emeralds}/${EMERALDS_TOTAL})`,
+        `CHAOS EMERALD ИЗВЛЕЧЁН · ${z.name} (${s.emeralds}/${EMERALDS_TOTAL})`,
       );
-      log(s, `Изумруд извлечён: ${z.name}. Итого ${s.emeralds}/${EMERALDS_TOTAL}.`, "story");
+      log(s, `Emerald извлечён: ${z.name}. Итого ${s.emeralds}/${EMERALDS_TOTAL}.`, "story");
     }
   }
 
@@ -1138,27 +1256,76 @@ export function endTurn(state: GameState): GameState {
     s.summary.push(`Монтаж станции: +${s.deathEgg - before}% → ${s.deathEgg}%`);
   }
 
-  /* 6. глобальная угроза */
+  /* 5b. безопасное закрытие акта до рейдов героев */
+  if (actComplete(s) && s.act < 5) {
+    const act = ACTS[s.act - 1];
+    const next = ACTS[s.act];
+    const bonus = [
+      { rings: 120, scrap: 40 },
+      { rings: 220, scrap: 60 },
+      { rings: 300, scrap: 90 },
+      { rings: 400, scrap: 120 },
+    ][s.act - 1];
+    if (bonus) {
+      s.rings += bonus.rings;
+      s.scrap += bonus.scrap;
+    }
+    s.act += 1;
+    s.cp = cpMax(s);
+    s.summary.push(`${act.title} ЗАВЕРШЁН · ${act.reward}`);
+    log(s, `${next.title}: ${next.subtitle}`, "story");
+    s.pendingCutscene = { dialogues: [...act.outro, ...next.intro], kind: "act" };
+    s.turn += 1;
+    s.cp = cpMax(s);
+    s.assemblyUsed = 0;
+    refreshSupply(s);
+    log(s, `— Ход ${s.turn} —`, "info");
+    return s;
+  }
+
+  /* 6. глобальная угроза
+     V3: угроза больше не является таймером неизбежного поражения. Она растёт от
+     масштаба империи, Emerald-резонанса и готовности станции, но администрация,
+     пропаганда, пленники и спецоперации могут реально сбивать её вниз. */
   const owned = ownedZoneIds(s);
-  let tg = (1.2 + owned.length * 0.62 + (s.act - 1) * 1.1) * d.threat * (1 - m.threatGrowth);
-  tg -= countStruct(s, "mediahub");
-  s.globalThreat = Math.min(100, Math.max(0, s.globalThreat + tg));
+  const mediaRelief = countStruct(s, "mediahub") * 0.8;
+  const prisonRelief = s.capturedHeroes * 0.65;
+  const resortRelief = countStruct(s, "resort") * 0.35;
+  const baseHeat =
+    d.baseThreat +
+    owned.length * 0.18 +
+    (s.act - 1) * 0.45 +
+    s.emeralds * 0.12 +
+    (s.deathEgg >= 40 ? 0.45 : 0) +
+    (s.deathEgg >= 80 ? 0.55 : 0);
+  let tg = baseHeat * d.threat * (1 - m.threatGrowth) - mediaRelief - prisonRelief - resortRelief;
+  if (s.disinfo > 0) {
+    tg -= Math.min(2.5, s.disinfo * 0.45);
+    s.disinfo = Math.max(0, s.disinfo - 1);
+  }
+  changeThreat(s, tg, "мировая реакция");
 
   /* 7. недовольство и восстания */
   const amyActive =
     s.act >= 2 && !s.heroes.amy?.captured && (s.heroes.amy?.cooldown ?? 0) <= 0;
   const radar = hasStruct(s, "radar");
+  const highUnrest: string[] = [];
   for (const z of ZONES) {
     const zs = s.zones[z.id];
     if (zs.owner !== "eggman" || z.id === HQ_ID) continue;
-    let growth = z.threat;
+    let growth = 1.2 + z.threat * 0.35 + (s.act - 1) * 0.25;
+    if (s.globalThreat >= 70) growth += 1.4;
+    if (zs.threat >= 70) growth += 1.2;
     if (zs.structures.includes("barracks")) growth -= 3;
     if (zoneHasStruct(s, z.id, "media")) growth -= 6;
-    if (amyActive) growth += 7;
-    if (!zs.supplied) growth += 6;
-    if (radar) growth *= 0.75;
+    if (zs.structures.includes("resort")) growth -= 4;
+    if (zoneHasStruct(s, z.id, "academy")) growth -= 1;
+    if (amyActive) growth += 3.5;
+    if (!zs.supplied) growth += 3.5;
+    if (radar) growth *= 0.85;
     growth *= 1 - m.unrest;
-    zs.threat = Math.max(0, Math.min(100, zs.threat + growth));
+    zs.threat = clamp(zs.threat + growth, 0, 100);
+    if (zs.threat >= 70) highUnrest.push(`${z.name} ${Math.round(zs.threat)}%`);
 
     if (zs.threat >= 100) {
       const survivors: Record<string, number> = {};
@@ -1175,7 +1342,7 @@ export function endTurn(state: GameState): GameState {
       zs.heldTurns = 0;
       zs.vet = 0;
       if (zs.structures.length > 0) zs.structures.pop();
-      s.globalThreat = Math.min(100, s.globalThreat + 6);
+      changeThreat(s, 4, "восстание в секторе");
       s.battlesLost += 1;
       s.reports.push({
         kind: "rebellion",
@@ -1189,22 +1356,31 @@ export function endTurn(state: GameState): GameState {
         atkLosses: {},
         defLosses: survivors,
         notes: [
-          "Недовольство достигло предела. Администрация свергнута, половина гарнизона эвакуирована.",
+          "Недовольство достигло предела. Администрация свергнута, половина гарнизона эвакуирована. Это было видно заранее по шкале недовольства.",
         ],
       });
       log(s, `ВОССТАНИЕ: ${z.name} потерян.`, "bad");
     }
   }
+  if (highUnrest.length) {
+    s.summary.push(`ОПАСНОЕ НЕДОВОЛЬСТВО: ${highUnrest.slice(0, 4).join(" · ")}`);
+  }
 
   /* 8. энергодефицит */
   if (isBrownout(s)) {
-    const id = Object.keys(s.reserve).find((k) => (s.reserve[k] ?? 0) > 0);
-    if (id) {
+    const prod = production(s).energy;
+    const use = energyUse(s);
+    const deficit = use - prod;
+    const id = Object.keys(s.reserve)
+      .filter((k) => (s.reserve[k] ?? 0) > 0)
+      .sort((a, b) => (UNIT_MAP[a]?.upkeep ?? 0) - (UNIT_MAP[b]?.upkeep ?? 0))[0];
+    if (id && deficit >= 5) {
       s.reserve[id] -= 1;
       if (s.reserve[id] <= 0) delete s.reserve[id];
-      s.summary.push(`ЭНЕРГОДЕФИЦИТ: ${UNIT_MAP[id].name} обесточен и списан.`);
+      s.summary.push(`ЭНЕРГОДЕФИЦИТ: ${UNIT_MAP[id].name} обесточен и списан (дефицит ${deficit}).`);
     }
-    s.summary.push("Сеть перегружена: атака и оборона всей армии −35%. Нужны реакторы.");
+    const penalty = Math.round((1 - brownoutBattleMult(s)) * 100);
+    s.summary.push(`Сеть перегружена: армия получает −${penalty}% к бою. Постройте EGG BATTERY или FUSION REACTOR.`);
   }
 
   /* 9. развёртывание героев */
@@ -1241,10 +1417,16 @@ export function endTurn(state: GameState): GameState {
     for (let i = 0; i < attempts; i++) {
       if (!myZones.length) break;
       if (i === 1 && Math.random() > 0.55) break;
-      const chance =
-        (h.id === "sonic" ? 0.78 : 0.52) +
-        (s.globalThreat > 60 ? 0.2 : 0) +
-        s.heroes[h.id].grudge * 0.04;
+      const chance = clamp(
+        (h.id === "sonic" ? 0.28 : 0.2) +
+          (s.globalThreat > 60 ? 0.08 : 0) +
+          (s.globalThreat > 82 ? 0.08 : 0) +
+          s.heroes[h.id].grudge * 0.03 -
+          (hasStruct(s, "radar") ? 0.04 : 0) -
+          Math.min(0.24, s.disinfo * 0.04),
+        0.08,
+        0.82,
+      );
       if (Math.random() > chance) continue;
 
       /* выбор цели с учётом глушителей */
@@ -1271,9 +1453,10 @@ export function endTurn(state: GameState): GameState {
         hs.power *
         d.hero *
         (1 + m.heroPower) *
-        (1 + s.globalThreat / 150) *
-        (0.72 + zs.threat / 150) *
-        (1 + hs.grudge * 0.05);
+        (1 + s.globalThreat / 220) *
+        (0.62 + zs.threat / 220) *
+        (1 + hs.grudge * 0.045) *
+        (1 - Math.min(0.35, s.disinfo * 0.05));
       if (h.ability === "guardian") heroP *= 1.12;
       let def = garrisonDef(s, targetId);
       if (h.ability === "guardian") def *= 0.7;
@@ -1287,6 +1470,7 @@ export function endTurn(state: GameState): GameState {
 
       if (hp > dp) {
         hs.grudge = Math.max(0, hs.grudge - 1);
+        hs.cooldown = Math.max(hs.cooldown, 2);
         if (h.ability === "sabotage") {
           const destroyed: string[] = [];
           for (let k = 0; k < 2 && zs.structures.length > 0; k++) {
@@ -1308,7 +1492,7 @@ export function endTurn(state: GameState): GameState {
               ? `Подрыв инфраструктуры: ${destroyed.join(", ")}. Недовольство +25.`
               : "Инфраструктуры для подрыва не нашлось — ограничился агитацией.",
           );
-          s.globalThreat = Math.min(100, s.globalThreat + 5);
+          changeThreat(s, 2, "диверсия героя");
           s.battlesLost += 1;
           s.reports.push(raidReport(h.name, targetId, hp, dp, false, atkLosses, notes, "ДИВЕРСИЯ"));
         } else if (h.ability === "steal") {
@@ -1317,6 +1501,44 @@ export function endTurn(state: GameState): GameState {
           zs.threat = Math.min(100, zs.threat + 15);
           notes.push(`Изъято ${stolen} колец из бюджета сектора. Квитанция не предусмотрена.`);
           s.reports.push(raidReport(h.name, targetId, hp, dp, false, {}, notes, "КРАЖА СРЕДСТВ"));
+        } else if (h.ability === "phantom") {
+          const priority = zs.structures.findIndex((id) => ["radar", "jammer", "mediahub", "blacksite"].includes(id));
+          const idx = priority >= 0 ? priority : zs.structures.length ? Math.floor(Math.random() * zs.structures.length) : -1;
+          if (idx >= 0) {
+            const destroyed = zs.structures.splice(idx, 1)[0];
+            notes.push(`Espio снял охранный контур: ${STRUCT_MAP[destroyed]?.name ?? destroyed} уничтожен.`);
+          } else {
+            notes.push("Espio не нашёл инфраструктуры и украл частотные таблицы.");
+          }
+          const stolenIntel = Math.min(s.intel, 2);
+          s.intel -= stolenIntel;
+          zs.threat = Math.min(100, zs.threat + 12);
+          changeThreat(s, 2, "диверсия Espio");
+          s.battlesLost += 1;
+          s.reports.push(raidReport(h.name, targetId, hp, dp, false, {}, notes, "ФАНТОМНАЯ ДИВЕРСИЯ"));
+        } else if (h.ability === "omegaHunt") {
+          const losses = applyLosses(zs.garrison, rnd(0.32, 0.48));
+          zs.threat = Math.min(100, zs.threat + 10);
+          notes.push("Omega провёл зачистку машин: уничтожена часть гарнизона, сектор не захвачен.");
+          changeThreat(s, 2, "рейд Omega");
+          s.battlesLost += 1;
+          s.reports.push(raidReport(h.name, targetId, hp, dp, false, losses, notes, "ОХОТА НА БАДНИКОВ"));
+        } else if (h.ability === "inferno") {
+          const destroyed: string[] = [];
+          for (let k = 0; k < 2 && zs.structures.length > 0; k++) {
+            const idx = Math.floor(Math.random() * zs.structures.length);
+            destroyed.push(STRUCT_MAP[zs.structures[idx]]?.name ?? "объект");
+            zs.structures.splice(idx, 1);
+          }
+          zs.threat = Math.min(100, zs.threat + 20);
+          notes.push(
+            destroyed.length
+              ? `Огненный шторм Blaze выжег: ${destroyed.join(", ")}.`
+              : "Blaze не нашла инфраструктуры и выжгла дороги снабжения.",
+          );
+          changeThreat(s, 3, "рейд Blaze");
+          s.battlesLost += 1;
+          s.reports.push(raidReport(h.name, targetId, hp, dp, false, {}, notes, "SOL INFERNO"));
         } else if (h.ability === "psychic") {
           const moved: Record<string, number> = {};
           for (const [id, n] of Object.entries(zs.garrison)) {
@@ -1341,42 +1563,56 @@ export function endTurn(state: GameState): GameState {
               destroyed ? STRUCT_MAP[destroyed]?.name + " разрушен, " : ""
             }ущерб ${loss} колец.`,
           );
-          s.globalThreat = Math.min(100, s.globalThreat + 4);
+          changeThreat(s, 3, "орбитальный удар G.U.N.");
           s.battlesLost += 1;
           s.reports.push(raidReport(h.name, targetId, hp, dp, false, {}, notes, "ОРБИТАЛЬНЫЙ УДАР"));
         } else {
-          const survivors: Record<string, number> = {};
-          for (const [id, n] of Object.entries(zs.garrison)) {
-            const left = Math.floor(n / 2);
-            if (left > 0) {
-              survivors[id] = left;
-              s.reserve[id] = (s.reserve[id] ?? 0) + left;
+          const garrisonBefore = sum(zs.garrison);
+          if (garrisonBefore > 0 && hp < dp * 1.35) {
+            const losses = applyLosses(zs.garrison, rnd(0.28, 0.46));
+            zs.threat = Math.min(100, zs.threat + 14);
+            if (zs.structures.length > 0 && Math.random() < 0.35) {
+              const destroyed = zs.structures.pop();
+              notes.push(`${STRUCT_MAP[destroyed!]?.name ?? "объект"} повреждён во время прорыва.`);
             }
+            notes.push("Герой прорвал периметр, но не смог удержать сектор: гарнизон понёс потери, недовольство выросло.");
+            changeThreat(s, 1.5, "частичный прорыв героя");
+            s.battlesLost += 1;
+            s.reports.push(raidReport(h.name, targetId, hp, dp, false, losses, notes, "ПЕРИМЕТР ПРОРВАН"));
+          } else {
+            const survivors: Record<string, number> = {};
+            for (const [id, n] of Object.entries(zs.garrison)) {
+              const left = Math.floor(n / 2);
+              if (left > 0) {
+                survivors[id] = left;
+                s.reserve[id] = (s.reserve[id] ?? 0) + left;
+              }
+            }
+            zs.garrison = {};
+            zs.owner = "heroes";
+            zs.threat = 30;
+            zs.heldTurns = 0;
+            zs.vet = 0;
+            if (zs.structures.length > 0) zs.structures.pop();
+            changeThreat(s, 3, "потеря сектора");
+            s.battlesLost += 1;
+            notes.push("Гарнизон разгромлен, уцелевшие машины эвакуированы в резерв.");
+            s.reports.push(
+              raidReport(h.name, targetId, hp, dp, false, survivors, notes, "СЕКТОР ПОТЕРЯН"),
+            );
+            const idx = myZones.indexOf(targetId);
+            if (idx >= 0) myZones.splice(idx, 1);
+            log(s, `${h.name} отбил ${ZONE_MAP[targetId].name}.`, "bad");
           }
-          zs.garrison = {};
-          zs.owner = "heroes";
-          zs.threat = 30;
-          zs.heldTurns = 0;
-          zs.vet = 0;
-          if (zs.structures.length > 0) zs.structures.pop();
-          s.globalThreat = Math.min(100, s.globalThreat + 6);
-          s.battlesLost += 1;
-          notes.push("Гарнизон рассеян, уцелевшие машины эвакуированы в резерв.");
-          s.reports.push(
-            raidReport(h.name, targetId, hp, dp, false, survivors, notes, "СЕКТОР ПОТЕРЯН"),
-          );
-          const idx = myZones.indexOf(targetId);
-          if (idx >= 0) myZones.splice(idx, 1);
-          log(s, `${h.name} отбил ${ZONE_MAP[targetId].name}.`, "bad");
         }
       } else {
         const losses = applyLosses(zs.garrison, rnd(0.18, 0.34));
-        hs.cooldown = 1;
+        hs.cooldown = 2;
         hs.hits += 1;
         hs.grudge += 1;
         const acad = zoneHasStruct(s, targetId, "academy") ? 2 : 1;
         zs.vet = Math.min(3, zs.vet + acad);
-        s.globalThreat = Math.max(0, s.globalThreat - 4);
+        changeThreat(s, -4, "рейд отражён");
         s.battlesWon += 1;
         notes.push(
           `${h.name} отброшен. Гарнизон получает опыт: ${vetName(zs)}.`,
@@ -1392,13 +1628,18 @@ export function endTurn(state: GameState): GameState {
     const hs = s.heroes[h.id];
     if (hs.cooldown > 0) hs.cooldown -= 1;
     if (s.act >= h.act && !hs.captured) {
-      hs.power = Math.min(h.power * 2.1, hs.power * 1.035 + 0.4 + s.emeralds * 0.12);
+      hs.power = Math.min(h.power * 1.65, hs.power * 1.012 + 0.18 + s.emeralds * 0.05);
     }
-    if (hs.captured && Math.random() < 0.07) {
-      hs.captured = false;
-      s.capturedHeroes = Math.max(0, s.capturedHeroes - 1);
-      s.summary.push(`ПОБЕГ: ${h.name} вырвался из Эгг-Призона.`);
-      log(s, `${h.name} совершил побег из Эгг-Призона.`, "bad");
+    if (hs.captured) {
+      const escapeChance = hasStruct(s, "blacksite") ? 0.015 : 0.035;
+      if (Math.random() < escapeChance) {
+        hs.captured = false;
+        s.capturedHeroes = Math.max(0, s.capturedHeroes - 1);
+        s.releasedHeroes += 1;
+        changeThreat(s, 6, "побег пленника");
+        s.summary.push(`ПОБЕГ: ${h.name} вырвался из Egg Prison.`);
+        log(s, `${h.name} совершил побег из Egg Prison.`, "bad");
+      }
     }
   }
 
@@ -1432,16 +1673,25 @@ export function endTurn(state: GameState): GameState {
   /* 14. поражение */
   const reserveSize = sum(s.reserve);
   if (s.status === "play") {
-    if (s.globalThreat >= 100) {
+    if (s.globalThreat >= 100 && s.act < 4 && s.deathEgg < 70) {
+      s.globalThreat = 88;
+      s.disinfo = Math.max(s.disinfo, 2);
+      s.summary.push("КРИТИЧЕСКАЯ УГРОЗА: G.U.N. готовит коалицию, но пока не имеет политического мандата на штурм Death Egg. Угроза сброшена до 88% — срочно снижайте её операциями.");
+      log(s, "Кризис угрозы: ранний флот G.U.N. остановлен дипломатией и дезинформацией. Это последний запас времени.", "bad");
+    } else if (s.globalThreat >= 100) {
       s.status = "over";
       s.ending = "defeat";
+      s.endCause = "Мировая угроза достигла 100%: Restoration и G.U.N. объединили флот и пошли на штурм Death Egg.";
       s.pendingCutscene = { dialogues: ENDING_DEFEAT, kind: "ending" };
-      s.summary.push("ОБЪЕДИНЁННЫЙ ФЛОТ ШТУРМУЕТ ДЭТ ЭГГ. Угроза достигла предела.");
+      s.summary.push("ОБЪЕДИНЁННЫЙ ФЛОТ ШТУРМУЕТ DEATH EGG. Угроза достигла предела.");
+      log(s, s.endCause, "bad");
     } else if (ownedZoneIds(s).length === 0 && reserveSize === 0 && s.rings < 60) {
       s.status = "over";
       s.ending = "defeat";
+      s.endCause = "Империя стала неплатёжеспособной: нет наземных секторов, нет резерва бадников и меньше 60 колец.";
       s.pendingCutscene = { dialogues: ENDING_DEFEAT, kind: "ending" };
       s.summary.push("Империя неплатёжеспособна: ни секторов, ни войск, ни средств.");
+      log(s, s.endCause, "bad");
     }
   }
 
@@ -1513,13 +1763,89 @@ export function saveGame(s: GameState) {
   }
 }
 
+function migrateUnitPool(pool: Record<string, number> | undefined) {
+  const out: Record<string, number> = {};
+  const aliases: Record<string, string> = {
+    gunner: "egggunner",
+    egghammer: "spiker",
+    spikebonker: "spiker",
+  };
+  for (const [id, n] of Object.entries(pool ?? {})) {
+    const next = aliases[id] ?? id;
+    if (!UNIT_MAP[next]) continue;
+    out[next] = (out[next] ?? 0) + n;
+  }
+  return out;
+}
+
+export function migrateGame(parsed: GameState): GameState | null {
+  if (!parsed?.zones || !parsed?.heroes || !parsed?.log) return null;
+  const s = parsed as GameState;
+  s.intel ??= 0;
+  s.threatLog ??= [];
+  s.doctrine ??= null;
+  s.doctrineOffered ??= false;
+  s.releasedHeroes ??= 0;
+  s.endCause ??= null;
+  s.seenInterludes ??= [];
+  s.disinfo ??= 0;
+  s.pendingEvent ??= null;
+  s.reports ??= [];
+  s.summary ??= [];
+  s.lastRaidTargets ??= [];
+  s.reserve = migrateUnitPool(s.reserve);
+  s.researched = (s.researched ?? []).filter((id) => !!TECH_MAP[id]);
+  if (s.research && !TECH_MAP[s.research]) s.research = null;
+  s.techProgress = Object.fromEntries(
+    Object.entries(s.techProgress ?? {}).filter(([id]) => !!TECH_MAP[id]),
+  );
+
+  for (const z of ZONES) {
+    if (!s.zones[z.id]) {
+      s.zones[z.id] = {
+        owner: z.id === HQ_ID ? "eggman" : "neutral",
+        garrison: {},
+        structures: [],
+        threat: 0,
+        heldTurns: 0,
+        emeraldTaken: false,
+        heroId: z.homeHero ?? null,
+        sabotage: 0,
+        vet: 0,
+        supplied: true,
+      };
+    } else {
+      const zs = s.zones[z.id];
+      zs.garrison = migrateUnitPool(zs.garrison);
+      zs.structures = (zs.structures ?? []).filter((id) => !!STRUCT_MAP[id]);
+      zs.threat ??= 0;
+      zs.heldTurns ??= 0;
+      zs.emeraldTaken ??= false;
+      zs.heroId ??= z.homeHero ?? null;
+      zs.sabotage ??= 0;
+      zs.vet ??= 0;
+      zs.supplied ??= true;
+    }
+  }
+  for (const h of HEROES) {
+    s.heroes[h.id] ??= { power: h.power, captured: false, hits: 0, cooldown: 0, grudge: 0 };
+    s.heroes[h.id].grudge ??= 0;
+  }
+  refreshSupply(s);
+  return s;
+}
+
 export function loadGame(): GameState | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as GameState;
-    if (!parsed?.zones || !parsed?.heroes || !parsed?.log) return null;
-    return parsed;
+    const keys = [SAVE_KEY, "eggman-empire-save-v2", "eggman-empire-save-v1"];
+    for (const key of keys) {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as GameState;
+      const migrated = migrateGame(parsed);
+      if (migrated) return migrated;
+    }
+    return null;
   } catch {
     return null;
   }
@@ -1527,7 +1853,9 @@ export function loadGame(): GameState | null {
 
 export function clearSave() {
   try {
-    localStorage.removeItem(SAVE_KEY);
+    for (const key of [SAVE_KEY, "eggman-empire-save-v2", "eggman-empire-save-v1"]) {
+      localStorage.removeItem(key);
+    }
   } catch {
     /* noop */
   }
