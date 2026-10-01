@@ -1,14 +1,15 @@
 export type ResourceKey = "rings" | "scrap" | "science" | "chaos";
 export type Owner = "eggman" | "heroes" | "neutral";
 export type Difficulty = "genius" | "mad" | "lord";
+
 export type UnitRole =
   | "ground"
   | "air"
   | "water"
   | "heavy"
   | "elite"
-  | "science"
-  | "intel";
+  | "artillery"
+  | "recon";
 
 export type StructSpecial =
   | "radar"
@@ -18,12 +19,13 @@ export type StructSpecial =
   | "jammer"
   | "media"
   | "academy"
-  | "shipyard";
+  | "shipyard"
+  | "blacksite";
 
 export interface UnitDef {
   id: string;
+  /** Отображаемое имя — английское (собственное имя). */
   name: string;
-  en: string;
   icon: string;
   role: UnitRole;
   rings: number;
@@ -42,6 +44,7 @@ export interface UnitDef {
 
 export interface StructDef {
   id: string;
+  /** Отображаемое имя — английское (собственное имя). */
   name: string;
   icon: string;
   rings: number;
@@ -51,6 +54,11 @@ export interface StructDef {
   fort: number;
   assembly?: number;
   energy?: number;
+  intel?: number;
+  /** Специализированная линия: снижает сборочную стоимость роли/модели. */
+  lineRole?: UnitRole;
+  lineUnit?: string;
+  lineBonus?: number;
   slots: number;
   tech?: string;
   desc: string;
@@ -59,6 +67,7 @@ export interface StructDef {
 
 export interface ZoneDef {
   id: string;
+  /** Отображаемое имя — английское (собственное имя). */
   name: string;
   code: string;
   x: number;
@@ -100,6 +109,7 @@ export interface TechMods {
 
 export interface TechDef {
   id: string;
+  /** Отображаемое имя — английское (собственное имя). */
   name: string;
   branch: "robotics" | "engineering" | "chaos";
   cost: number;
@@ -118,10 +128,14 @@ export type HeroAbility =
   | "steal"
   | "rival"
   | "psychic"
-  | "fleet";
+  | "fleet"
+  | "phantom"
+  | "omegaHunt"
+  | "inferno";
 
 export interface HeroDef {
   id: string;
+  /** Отображаемое имя — английское (собственное имя). */
   name: string;
   title: string;
   color: string;
@@ -152,6 +166,17 @@ export interface HeroState {
   grudge: number;
 }
 
+export interface EggmanHeroState {
+  /** Где Eggman лично командует обороной. null = в Egg Mobile между фронтами. */
+  zoneId: string | null;
+  /** Ходы до следующего личного вылета/переброски. */
+  cooldown: number;
+  /** Состояние Egg Mobile / личного боевого комплекса, 0–100. */
+  integrity: number;
+  /** Сколько личных операций уже проведено. */
+  sorties: number;
+}
+
 export interface LogEntry {
   turn: number;
   text: string;
@@ -165,7 +190,7 @@ export interface Dialogue {
 }
 
 export interface BattleReport {
-  kind: "assault" | "raid" | "rebellion" | "op";
+  kind: "assault" | "raid" | "rebellion" | "op" | "system";
   zoneId: string;
   title: string;
   atkName: string;
@@ -178,6 +203,12 @@ export interface BattleReport {
   notes: string[];
 }
 
+/** Одна строка в отчёте изменения глобальной угрозы: причина и величина. */
+export interface ThreatEntry {
+  label: string;
+  delta: number;
+}
+
 export interface GameState {
   diff: Difficulty;
   turn: number;
@@ -186,20 +217,25 @@ export interface GameState {
   scrap: number;
   science: number;
   chaos: number;
+  intel: number;
   reserve: Record<string, number>;
   zones: Record<string, ZoneState>;
   techProgress: Record<string, number>;
   researched: string[];
   research: string | null;
   heroes: Record<string, HeroState>;
+  eggman: EggmanHeroState;
   cp: number;
   assemblyUsed: number;
+  /** Строительная логистика текущего хода: ограничивает мгновенную застройку супер-баз. */
+  constructionUsed: number;
   emeralds: number;
   deathEgg: number;
   globalThreat: number;
+  /** История изменения угрозы за последний ход (для прозрачности). */
+  threatLog: ThreatEntry[];
   doctrine: string | null;
   doctrineOffered: boolean;
-  intel: number;
   log: LogEntry[];
   usedEvents: string[];
   pendingEvent: string | null;
@@ -210,9 +246,14 @@ export interface GameState {
   battlesWon: number;
   battlesLost: number;
   capturedHeroes: number;
+  releasedHeroes: number;
   launches: number;
   status: "play" | "final" | "over";
   ending: "victory" | "defeat" | null;
+  /** Причина финала — объясняется игроку. */
+  endCause: string | null;
   lastRaidTargets: string[];
   seenInterludes: string[];
+  /** Накопленная дезинформация: ослабляет следующий рейд героя. */
+  disinfo: number;
 }

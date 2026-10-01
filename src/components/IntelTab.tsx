@@ -1,5 +1,5 @@
 import { HEROES, HQ_ID, ROLE_INFO, UNIT_MAP, ZONES } from "../game/data";
-import { garrisonDef, hasStruct, vetName } from "../game/engine";
+import { eggmanLocationName, eggmanPower, eggmanReady, garrisonDef, hasStruct, vetName } from "../game/engine";
 import type { GameState } from "../game/types";
 import { Bar, Chip, Panel, Portrait, cx } from "./ui";
 
@@ -15,6 +15,27 @@ export function IntelTab({ s }: { s: GameState }) {
     <div className="h-full overflow-y-auto p-3">
       <div className="grid gap-3 lg:grid-cols-[1fr_360px]">
         <div className="space-y-3">
+          <Panel title="DR. EGGMAN · ЛИЧНЫЙ СУПЕР-ЮНИТ" icon="🥚">
+            <div className="flex items-start gap-3">
+              <Portrait id="eggman" size={76} className="border border-red-700/70" />
+              <div className="min-w-0 flex-1">
+                <div className="font-display text-[13px] tracking-wider text-red-200">
+                  DR. EGGMAN / EGG MOBILE COMMAND SUITE
+                </div>
+                <p className="mt-1 text-[11px] leading-snug text-zinc-400">
+                  Eggman теперь отдельный герой игрока: может лично закрепиться в секторе, усилить оборону против Sonic/Shadow-tier рейдов или провести рискованный одиночный удар по вражескому сектору.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1">
+                  <Chip tone="red">СИЛА {eggmanPower(s)}</Chip>
+                  <Chip tone={eggmanReady(s) ? "green" : "yellow"}>{eggmanReady(s) ? "ГОТОВ" : `COOLDOWN ${s.eggman?.cooldown ?? 0}`}</Chip>
+                  <Chip tone="cyan">ПОЗИЦИЯ {eggmanLocationName(s)}</Chip>
+                  <Chip tone={(s.eggman?.integrity ?? 100) >= 55 ? "green" : "red"}>EGG MOBILE {s.eggman?.integrity ?? 100}%</Chip>
+                  <Chip tone="violet">ВЫЛЕТОВ {s.eggman?.sorties ?? 0}</Chip>
+                </div>
+              </div>
+            </div>
+          </Panel>
+
           <Panel
             title="ОПЕРАТИВНЫЕ ДОСЬЕ: ПРОТИВНИК"
             icon="📡"
@@ -65,7 +86,7 @@ export function IntelTab({ s }: { s: GameState }) {
                     <div className="mt-1 font-mono2 text-[10px] text-zinc-500">
                       Позиция:{" "}
                       {hs.captured
-                        ? "Эгг-Призон, стазис"
+                        ? "Egg Prison, стазис"
                         : !active
                           ? `резерв Restoration (с акта ${h.act})`
                           : radar
@@ -97,21 +118,21 @@ export function IntelTab({ s }: { s: GameState }) {
                       <span className="text-zinc-200">
                         {z.name} · 🤖{g} · {vetName(zs)}
                       </span>
-                      <span className={def < 45 ? "text-red-400" : "text-emerald-300"}>
+                      <span className={def < 600 ? "text-red-400" : def < 1400 ? "text-orange-300" : "text-emerald-300"}>
                         оборона {Math.round(def)}
                       </span>
                     </div>
                     <Bar
-                      value={Math.min(def, 260)}
-                      max={260}
+                      value={Math.min(def, 3200)}
+                      max={3200}
                       height="h-1.5"
                       className="mt-1"
-                      color={def < 45 ? "bg-red-500" : def < 110 ? "bg-orange-400" : "bg-emerald-500"}
+                      color={def < 600 ? "bg-red-500" : def < 1400 ? "bg-orange-400" : "bg-emerald-500"}
                     />
                     <div className="mt-1 flex flex-wrap items-center gap-2 font-mono2 text-[10px] text-zinc-500">
                       <span>недовольство {Math.round(zs.threat)}%</span>
                       {!zs.supplied && <span className="text-orange-400">⛓ вне снабжения</span>}
-                      {def < 45 && <span className="text-red-400">критически слабый гарнизон</span>}
+                      {def < 600 && <span className="text-red-400">критически слабый гарнизон для super-hero рейдов</span>}
                     </div>
                   </div>
                 );
@@ -119,7 +140,7 @@ export function IntelTab({ s }: { s: GameState }) {
             </div>
           </Panel>
 
-          <Panel title="СОСТАВ ВООРУЖЁННЫХ СИЛ" icon="🤖">
+          <Panel title="СОСТАВ ВООROUGEЁННЫХ СИЛ" icon="🤖">
             <div className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
               {Object.entries(roster)
                 .filter(([, n]) => n > 0)

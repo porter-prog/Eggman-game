@@ -36,6 +36,8 @@ export function OpsTab({ s, a }: { s: GameState; a: GameActions }) {
                   s.cp >= op.cp &&
                   s.rings >= op.rings &&
                   s.science >= (op.science ?? 0) &&
+                  s.intel >= (op.intel ?? 0) &&
+                  s.chaos >= (op.chaos ?? 0) &&
                   (!needZone || !!target);
                 return (
                   <div
@@ -52,7 +54,7 @@ export function OpsTab({ s, a }: { s: GameState; a: GameActions }) {
                           {op.name}
                         </div>
                         <div className="font-mono2 text-[10px] text-eggyellow">
-                          🟡{op.rings} {op.science ? `· 🧬${op.science} ` : ""}· ⌘{op.cp}
+                          🟡{op.rings}{op.science ? ` · 🧬${op.science}` : ""}{op.intel ? ` · 🕵️${op.intel}` : ""}{op.chaos ? ` · 💠${op.chaos}` : ""} · ⌘{op.cp}
                         </div>
                       </div>
                     </div>
@@ -60,12 +62,12 @@ export function OpsTab({ s, a }: { s: GameState; a: GameActions }) {
                     <div className="mt-1 font-mono2 text-[10px] text-cyan-300">{op.hint}</div>
                     {!techOk && (
                       <div className="mt-1 font-mono2 text-[10px] text-red-400">
-                        Требуется технология: {op.tech === "intel1" ? "ЭГГ-ИНТЕЛЛИДЖЕНС" : "СИЛОВАЯ БРОНЯ"}
+                        Требуется технология: {op.tech === "intel1" ? "EGG INTELLIGENCE" : op.tech === "eclipse" ? "ECLIPSE PROTOCOL" : "POWERED ARMOR"}
                       </div>
                     )}
                     {op.id === "capture" && !extraGate && (
                       <div className="mt-1 font-mono2 text-[10px] text-red-400">
-                        Требуется объект: ЭГГ-ПРИЗОН
+                        Требуется объект: EGG PRISON
                       </div>
                     )}
                     {needZone && techOk && (
@@ -126,9 +128,9 @@ export function OpsTab({ s, a }: { s: GameState; a: GameActions }) {
             />
             <div className="mt-2 space-y-1 font-mono2 text-[10px] text-zinc-400">
               <div>• Растёт каждый ход: от числа секторов, акта и агрессивных действий.</div>
-              <div>• Отражённый рейд: −4 · Потеря сектора: +6 · Провал штурма: +9.</div>
-              <div>• Снижают: Эгг-Приманка (−18), Ложный флаг (−25), Вещательные центры.</div>
-              <div className="text-red-400">• При 100% объединённый флот штурмует Дэт Эгг. Поражение.</div>
+              <div>• Отражённый рейд: −4 · Потеря сектора: +3 · Провал штурма: +4.</div>
+              <div>• Снижают: Egg Decoy, False Flag, Counterintel, Pacify, Broadcast Centers и пленные герои.</div>
+              <div className="text-red-400">• При 100% объединённый флот штурмует Death Egg. Поражение.</div>
             </div>
           </Panel>
 
@@ -140,10 +142,10 @@ export function OpsTab({ s, a }: { s: GameState; a: GameActions }) {
             </Panel>
           )}
 
-          <Panel title="ЭГГ-ПРИЗОН" icon="🔒">
+          <Panel title="EGG PRISON" icon="🔒">
             {s.capturedHeroes === 0 ? (
               <div className="font-mono2 text-[11px] text-zinc-500">
-                Камеры пусты. Постройте Эгг-Призон и проводите операцию «Захват».
+                Камеры пусты. Постройте Egg Prison и проводите операцию «Захват».
               </div>
             ) : (
               <div className="space-y-2">
@@ -204,6 +206,6 @@ function advice(s: GameState): string {
   if (weak.length)
     return `«Доктор, в секторе ${weak[0].name} нет гарнизона. Это не оборона, это приглашение.»`;
   if (s.emeralds < 3 && s.act >= 3)
-    return "«Доктор, темпы сбора Изумрудов ниже графика. Без семи камней запуск станции невозможен в принципе.»";
+    return "«Доктор, темпы сбора Emerald ниже графика. Без семи камней запуск станции невозможен в принципе.»";
   return "«Доктор, обстановка под контролем. Рекомендую наращивать производство и не забывать про энергобаланс.»";
 }
