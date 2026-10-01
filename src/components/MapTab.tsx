@@ -710,16 +710,38 @@ export function ForcePicker({
                     ⚔{u.atk} 🛡{u.def} · {ROLE_INFO[u.role]?.name} · в резерве {s.reserve[id]}
                   </div>
                 </div>
-                <div className="flex items-center gap-1">
-                  <Btn size="xs" variant="ghost" onClick={() => setCount(id, n - 1)}>
-                    −
+                <div className="flex max-w-[210px] flex-wrap items-center justify-end gap-1">
+                  <Btn size="xs" variant="ghost" onClick={() => setCount(id, n - 100)}>
+                    −100
                   </Btn>
-                  <span className="w-8 text-center font-display text-sm text-eggyellow">{n}</span>
+                  <Btn size="xs" variant="ghost" onClick={() => setCount(id, n - 10)}>
+                    −10
+                  </Btn>
+                  <Btn size="xs" variant="ghost" onClick={() => setCount(id, n - 1)}>
+                    −1
+                  </Btn>
+                  <input
+                    type="number"
+                    min={0}
+                    max={s.reserve[id] ?? 0}
+                    value={n}
+                    onChange={(e) => {
+                      const v = Math.floor(Number(e.target.value));
+                      setCount(id, Number.isFinite(v) ? v : 0);
+                    }}
+                    className="w-20 border border-zinc-700 bg-black px-1 py-0.5 text-center font-display text-sm text-eggyellow outline-none focus:border-eggyellow"
+                  />
                   <Btn size="xs" variant="ghost" onClick={() => setCount(id, n + 1)}>
-                    +
+                    +1
+                  </Btn>
+                  <Btn size="xs" variant="ghost" onClick={() => setCount(id, n + 10)}>
+                    +10
+                  </Btn>
+                  <Btn size="xs" variant="ghost" onClick={() => setCount(id, n + 100)}>
+                    +100
                   </Btn>
                   <Btn size="xs" variant="ghost" onClick={() => setCount(id, s.reserve[id])}>
-                    ВСЁ
+                    ALL
                   </Btn>
                 </div>
               </div>
