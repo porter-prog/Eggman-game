@@ -1,5 +1,5 @@
-import { HEROES, HQ_ID, ZONES, ZONE_MAP } from "../game/data";
-import { garrisonDef, hasStruct } from "../game/engine";
+import { HEROES, HQ_ID, ROLE_INFO, UNIT_MAP, ZONES } from "../game/data";
+import { garrisonDef, hasStruct, vetName } from "../game/engine";
 import type { GameState } from "../game/types";
 import { Bar, Chip, Panel, Portrait, cx } from "./ui";
 
@@ -7,16 +7,20 @@ export function IntelTab({ s }: { s: GameState }) {
   const radar = hasStruct(s, "radar");
   const myZones = ZONES.filter((z) => z.id !== HQ_ID && s.zones[z.id].owner === "eggman");
 
+  const roster: Record<string, number> = { ...s.reserve };
+  for (const z of Object.values(s.zones))
+    for (const [id, n] of Object.entries(z.garrison)) roster[id] = (roster[id] ?? 0) + n;
+
   return (
     <div className="h-full overflow-y-auto p-3">
       <div className="grid gap-3 lg:grid-cols-[1fr_360px]">
         <div className="space-y-3">
           <Panel
-            title="ДОСЬЕ ГЕРОЕВ"
+            title="ОПЕРАТИВНЫЕ ДОСЬЕ: ПРОТИВНИК"
             icon="📡"
             right={
               <Chip tone={radar ? "green" : "red"}>
-                {radar ? "РЕЙДАР АКТИВЕН" : "РЕЙДАР НЕ УСТАНОВЛЕН"}
+                {radar ? "РАДАР АКТИВЕН" : "РАДАР ОТСУТСТВУЕТ"}
               </Chip>
             }
           >
@@ -25,6 +29,7 @@ export function IntelTab({ s }: { s: GameState }) {
                 const hs = s.heroes[h.id];
                 const active = s.act >= h.act;
                 const where = ZONES.find((z) => s.zones[z.id].heroId === h.id);
+                const growth = Math.round((hs.power / h.power - 1) * 100);
                 return (
                   <div
                     key={h.id}
@@ -42,17 +47,17 @@ export function IntelTab({ s }: { s: GameState }) {
                       <div className="min-w-0 flex-1">
                         <div className="font-display text-[12px] tracking-wider text-zinc-100">
                           {h.name}
-                          {!active && <span className="ml-1 text-zinc-500">· ещё не явился</span>}
+                          {!active && <span className="ml-1 text-zinc-500">· не активен</span>}
                         </div>
                         <div className="font-mono2 text-[10px] text-zinc-500">{h.title}</div>
                         <div className="mt-1 flex flex-wrap gap-1">
                           <Chip tone="red">СИЛА {Math.round(hs.power)}</Chip>
-                          {hs.captured && <Chip tone="green">В ПЛЕНУ</Chip>}
-                          {hs.cooldown > 0 && <Chip tone="yellow">ОТДЫХАЕТ {hs.cooldown}</Chip>}
-                          {active && !hs.captured && hs.cooldown <= 0 && (
-                            <Chip tone="cyan">АКТИВЕН</Chip>
-                          )}
+                          {growth > 0 && <Chip tone="yellow">↑{growth}%</Chip>}
+                          {hs.captured && <Chip tone="green">В ЗАКЛЮЧЕНИИ</Chip>}
+                          {hs.cooldown > 0 && <Chip tone="yellow">ВНЕ ИГРЫ {hs.cooldown}</Chip>}
+                          {active && !hs.captured && hs.cooldown <= 0 && <Chip tone="cyan">АКТИВЕН</Chip>}
                           {hs.hits > 0 && <Chip tone="violet">ОТБИТ {hs.hits}×</Chip>}
+                          {hs.grudge >= 2 && <Chip tone="red">ЛИЧНЫЙ СЧЁТ {hs.grudge}</Chip>}
                         </div>
                       </div>
                     </div>
@@ -60,14 +65,14 @@ export function IntelTab({ s }: { s: GameState }) {
                     <div className="mt-1 font-mono2 text-[10px] text-zinc-500">
                       Позиция:{" "}
                       {hs.captured
-                        ? "Тюремное Яйцо"
+                        ? "Эгг-Призон, стазис"
                         : !active
-                          ? "вне игры (до акта " + h.act + ")"
+                          ? `резерв Restoration (с акта ${h.act})`
                           : radar
                             ? where
-                              ? `зона ${where.name}`
-                              : "в движении — опасен!"
-                            : "неизвестно (нужен рейдар)"}
+                              ? `удерживает ${where.name}`
+                              : "в движении — вероятен рейд"
+                            : "не установлена"}
                     </div>
                   </div>
                 );
@@ -75,45 +80,74 @@ export function IntelTab({ s }: { s: GameState }) {
             </div>
           </Panel>
 
-          <Panel title="ОБОРОНИТЕЛЬНЫЙ ОБЗОР" icon="🛡">
+          <Panel title="ОБОРОНИТЕЛЬНЫЙ ОБЗОР СЕКТОРОВ" icon="🛡">
             <div className="space-y-2">
               {myZones.length === 0 && (
                 <div className="font-mono2 text-[11px] text-zinc-500">
-                  У империи нет наземных зон. Может, стоит начать с Грин Хилл?
+                  Наземных секторов нет. Империя существует пока только на орбите.
                 </div>
               )}
               {myZones.map((z) => {
+                const zs = s.zones[z.id];
                 const def = garrisonDef(s, z.id);
-                const g = Object.values(s.zones[z.id].garrison).reduce((x, y) => x + y, 0);
+                const g = Object.values(zs.garrison).reduce((x, y) => x + y, 0);
                 return (
                   <div key={z.id} className="border border-zinc-800 bg-black/40 p-2">
                     <div className="flex items-center justify-between font-mono2 text-[11px]">
                       <span className="text-zinc-200">
-                        {z.name} · 🤖 {g}
+                        {z.name} · 🤖{g} · {vetName(zs)}
                       </span>
-                      <span className={def < 40 ? "text-red-400" : "text-emerald-300"}>
+                      <span className={def < 45 ? "text-red-400" : "text-emerald-300"}>
                         оборона {Math.round(def)}
                       </span>
                     </div>
                     <Bar
-                      value={Math.min(def, 200)}
-                      max={200}
+                      value={Math.min(def, 260)}
+                      max={260}
                       height="h-1.5"
                       className="mt-1"
-                      color={def < 40 ? "bg-red-500" : def < 90 ? "bg-orange-400" : "bg-emerald-500"}
+                      color={def < 45 ? "bg-red-500" : def < 110 ? "bg-orange-400" : "bg-emerald-500"}
                     />
-                    <div className="mt-1 flex items-center justify-between font-mono2 text-[10px] text-zinc-500">
-                      <span>недовольство {Math.round(s.zones[z.id].threat)}%</span>
-                      {def < 40 && <span className="text-red-400">СЛАБО: риск потери зоны</span>}
+                    <div className="mt-1 flex flex-wrap items-center gap-2 font-mono2 text-[10px] text-zinc-500">
+                      <span>недовольство {Math.round(zs.threat)}%</span>
+                      {!zs.supplied && <span className="text-orange-400">⛓ вне снабжения</span>}
+                      {def < 45 && <span className="text-red-400">критически слабый гарнизон</span>}
                     </div>
                   </div>
                 );
               })}
             </div>
           </Panel>
+
+          <Panel title="СОСТАВ ВООРУЖЁННЫХ СИЛ" icon="🤖">
+            <div className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
+              {Object.entries(roster)
+                .filter(([, n]) => n > 0)
+                .sort((a, b) => (UNIT_MAP[b[0]]?.atk ?? 0) - (UNIT_MAP[a[0]]?.atk ?? 0))
+                .map(([id, n]) => {
+                  const u = UNIT_MAP[id];
+                  if (!u) return null;
+                  return (
+                    <div key={id} className="flex items-center gap-2 border border-zinc-800 bg-black/40 p-1.5">
+                      <span className="text-lg">{u.icon}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-display text-[11px] text-zinc-200">{u.name}</div>
+                        <div className="font-mono2 text-[9px] text-zinc-500">
+                          {ROLE_INFO[u.role]?.icon} ⚔{u.atk} 🛡{u.def}
+                        </div>
+                      </div>
+                      <span className="font-display text-sm text-eggyellow">×{n}</span>
+                    </div>
+                  );
+                })}
+              {Object.values(roster).every((n) => n <= 0) && (
+                <div className="font-mono2 text-[11px] text-red-400">Войск нет. Совсем.</div>
+              )}
+            </div>
+          </Panel>
         </div>
 
-        <Panel title="ЖУРНАЛ ИМПЕРИИ" icon="📖" className="max-h-[80vh] overflow-y-auto">
+        <Panel title="ЖУРНАЛ ОПЕРАЦИЙ" icon="📖" className="max-h-[82vh] overflow-y-auto">
           <div className="space-y-1.5">
             {s.log.length === 0 && (
               <div className="font-mono2 text-[11px] text-zinc-500">Записей нет.</div>
@@ -141,8 +175,4 @@ export function IntelTab({ s }: { s: GameState }) {
       </div>
     </div>
   );
-}
-
-export function ZoneName({ id }: { id: string }) {
-  return <>{ZONE_MAP[id]?.name ?? id}</>;
 }

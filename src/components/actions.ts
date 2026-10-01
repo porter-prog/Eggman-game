@@ -1,6 +1,8 @@
 export interface GameActions {
   buildUnits(unitId: string, count: number): void;
   buildStruct(zoneId: string, structId: string): void;
+  demolish(zoneId: string, idx: number): void;
+  chooseDoctrine(id: string): void;
   setResearch(techId: string | null): void;
   assault(zoneId: string, force: Record<string, number>): void;
   reinforce(zoneId: string, force: Record<string, number>): void;

@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   HERO_MAP,
   HQ_ID,
+  ROLE_INFO,
   STRUCTS,
   STRUCT_MAP,
   UNIT_MAP,
@@ -9,18 +10,39 @@ import {
   ZONE_MAP,
 } from "../game/data";
 import {
+  canReach,
   forceAtk,
+  forceAntiFort,
   fortMult,
   garrisonDef,
   hasStruct,
   mods,
+  terrainMult,
+  vetName,
   zoneDef,
   zoneLocked,
 } from "../game/engine";
 import type { GameState } from "../game/types";
 import type { GameActions } from "./actions";
-import { MapBackdrop, DeathEggArt } from "./Art";
+import { DeathEggArt, MapBackdrop } from "./Art";
 import { Bar, Btn, Chip, Panel, Portrait, UnitRow, cx } from "./ui";
+
+const ZONE_ICON: Record<string, string> = {
+  greenhill: "🌴",
+  marble: "🏛",
+  aquatic: "🌊",
+  mystic: "🗿",
+  chemical: "🧪",
+  casino: "🎰",
+  icecap: "🏔",
+  lavareef: "🌋",
+  hidden: "🛕",
+  sky: "☁️",
+  angel: "🏝",
+  city: "🏙",
+  ark: "🚀",
+  deathegg: "🛰",
+};
 
 export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
   const [sel, setSel] = useState<string>("greenhill");
@@ -32,19 +54,49 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
   const radar = hasStruct(s, "radar");
   const locked = zoneLocked(s, sel);
   const mine = zs?.owner === "eggman";
-
+  const reachable = canReach(s, sel);
   const garrisonCount = Object.values(zs?.garrison ?? {}).reduce((x, y) => x + y, 0);
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto p-3 lg:flex-row lg:overflow-hidden">
-      {/* ---------------------------------------------------------------- map */}
+      {/* ------------------------------------------------------------- map */}
       <div className="relative flex-1 border border-zinc-700/70 bg-black/40">
         <div className="relative aspect-[16/10] w-full">
           <MapBackdrop />
           <div className="scanlines pointer-events-none absolute inset-0" />
 
-          {/* orbit path */}
-          <div className="pointer-events-none absolute left-1/2 top-[9%] h-[120%] w-[150%] -translate-x-1/2 rounded-full border border-dashed border-red-500/20" />
+          {/* supply corridors */}
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+          >
+            {ZONES.flatMap((z) =>
+              z.links
+                .filter((nb) => nb > z.id)
+                .map((nb) => {
+                  const t = ZONE_MAP[nb];
+                  if (!t) return null;
+                  const both =
+                    s.zones[z.id].owner === "eggman" && s.zones[nb].owner === "eggman";
+                  const one =
+                    s.zones[z.id].owner === "eggman" || s.zones[nb].owner === "eggman";
+                  return (
+                    <line
+                      key={`${z.id}-${nb}`}
+                      x1={z.x}
+                      y1={z.y}
+                      x2={t.x}
+                      y2={t.y}
+                      stroke={both ? "#e01b2c" : one ? "#f59e0b" : "#52525b"}
+                      strokeWidth={both ? 0.55 : 0.3}
+                      strokeDasharray={both ? "0" : "1.4 1.4"}
+                      opacity={both ? 0.85 : one ? 0.5 : 0.25}
+                    />
+                  );
+                }),
+            )}
+          </svg>
 
           {ZONES.map((z) => {
             const st = s.zones[z.id];
@@ -52,7 +104,8 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
             const lock = z.act > s.act;
             const garrison = Object.values(st.garrison).reduce((x, y) => x + y, 0);
             const hero = st.heroId;
-            const showHero = !!hero && z.id !== HQ_ID;
+            const showHero = !!hero && !isMine;
+            const front = !isMine && !lock && canReach(s, z.id);
             return (
               <button
                 key={z.id}
@@ -65,12 +118,17 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
               >
                 <div
                   className={cx(
-                    "relative flex h-14 w-14 items-center justify-center border-2 backdrop-blur-sm sm:h-16 sm:w-16",
+                    "relative flex h-13 w-13 items-center justify-center border-2 backdrop-blur-sm sm:h-16 sm:w-16",
+                    "h-14 w-14",
                     isMine
-                      ? "border-eggred bg-red-950/80 shadow-[0_0_18px_-4px_rgba(224,27,44,0.9)]"
+                      ? st.supplied
+                        ? "border-eggred bg-red-950/80 shadow-[0_0_18px_-4px_rgba(224,27,44,0.9)]"
+                        : "border-orange-400 bg-orange-950/70"
                       : st.owner === "heroes"
                         ? "border-blue-500 bg-blue-950/80"
-                        : "border-zinc-500 bg-zinc-900/80",
+                        : front
+                          ? "border-amber-400/80 bg-zinc-900/80"
+                          : "border-zinc-600 bg-zinc-900/80",
                     lock && "opacity-35 grayscale",
                     sel === z.id && "border-eggyellow shadow-[0_0_22px_-2px_rgba(255,210,31,0.9)]",
                   )}
@@ -79,7 +137,7 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
                     <DeathEggArt size={38} glow={false} />
                   ) : (
                     <span className="text-xl sm:text-2xl">
-                      {lock ? "🔒" : zoneIcon(z.id)}
+                      {lock ? "🔒" : ZONE_ICON[z.id] ?? "❓"}
                     </span>
                   )}
                   {isMine && z.id !== HQ_ID && (
@@ -87,8 +145,16 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
                       🤖{garrison}
                     </span>
                   )}
+                  {isMine && !st.supplied && (
+                    <span
+                      className="absolute -left-2 -top-2 border border-orange-400 bg-black px-1 font-mono2 text-[9px] text-orange-300"
+                      title="Вне снабжения"
+                    >
+                      ⛓
+                    </span>
+                  )}
                   {z.emerald && !st.emeraldTaken && (
-                    <span className="absolute -left-1.5 -top-2 animate-pulse text-[11px]">💎</span>
+                    <span className="absolute -left-1.5 bottom-0 animate-pulse text-[11px]">💎</span>
                   )}
                   {showHero && (
                     <span className="absolute -bottom-3 -right-2">
@@ -101,49 +167,49 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
                       )}
                     </span>
                   )}
-                  {isMine && z.id !== HQ_ID && st.threat > 60 && (
+                  {isMine && z.id !== HQ_ID && st.threat > 55 && (
                     <span className="absolute -bottom-2 left-1/2 h-1.5 w-10 -translate-x-1/2 bg-zinc-800">
-                      <span
-                        className="block h-full bg-red-500"
-                        style={{ width: `${st.threat}%` }}
-                      />
+                      <span className="block h-full bg-red-500" style={{ width: `${st.threat}%` }} />
                     </span>
                   )}
                 </div>
-                <div className="mt-1 whitespace-nowrap text-center font-display text-[9px] tracking-widest text-zinc-300">
+                <div className="mt-1 whitespace-nowrap text-center font-display text-[8.5px] tracking-widest text-zinc-300">
                   {z.name}
                 </div>
               </button>
             );
           })}
 
-          <div className="pointer-events-none absolute bottom-2 left-2 flex flex-col gap-1 font-mono2 text-[9px] text-zinc-400">
+          <div className="pointer-events-none absolute bottom-2 left-2 flex flex-col gap-0.5 font-mono2 text-[9px] text-zinc-400">
             <span className="flex items-center gap-1">
               <span className="h-2.5 w-2.5 border border-eggred bg-red-950" /> ИМПЕРИЯ
             </span>
             <span className="flex items-center gap-1">
-              <span className="h-2.5 w-2.5 border border-zinc-500 bg-zinc-900" /> НЕЙТРАЛ
+              <span className="h-2.5 w-2.5 border border-amber-400 bg-zinc-900" /> ДОСТУПНО ДЛЯ ШТУРМА
             </span>
             <span className="flex items-center gap-1">
-              <span className="h-2.5 w-2.5 border border-blue-500 bg-blue-950" /> ГЕРОИ
+              <span className="h-2.5 w-2.5 border border-blue-500 bg-blue-950" /> ПОД КОНТРОЛЕМ ГЕРОЕВ
             </span>
-            <span className="flex items-center gap-1">💎 изумруд · 🤖 гарнизон</span>
+            <span>⛓ вне снабжения · 💎 изумруд · 🤖 гарнизон</span>
           </div>
         </div>
       </div>
 
-      {/* --------------------------------------------------------------- panel */}
-      <div className="flex w-full flex-col gap-3 lg:w-[360px] lg:overflow-y-auto lg:pr-1">
+      {/* ----------------------------------------------------------- panel */}
+      <div className="flex w-full flex-col gap-3 lg:w-[370px] lg:overflow-y-auto lg:pr-1">
         <Panel
           title={zone.name}
-          icon={zone.id === HQ_ID ? "🛰" : zoneIcon(zone.id)}
+          icon={ZONE_ICON[zone.id] ?? "📍"}
           right={
             <Chip tone={mine ? "red" : zs.owner === "heroes" ? "cyan" : "zinc"}>
               {mine ? "ИМПЕРИЯ" : zs.owner === "heroes" ? "ГЕРОИ" : "НЕЙТРАЛ"}
             </Chip>
           }
         >
-          <div className="font-mono2 text-[10px] tracking-[0.2em] text-zinc-500">{zone.code}</div>
+          <div className="flex items-center justify-between font-mono2 text-[10px] tracking-[0.18em] text-zinc-500">
+            <span>{zone.code}</span>
+            <span>{zone.terrain}</span>
+          </div>
           <p className="mt-1 text-[12px] leading-snug text-zinc-400">{zone.desc}</p>
 
           <div className="mt-2 flex flex-wrap gap-1">
@@ -152,26 +218,47 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
             {!!zone.yields.science && <Chip tone="green">🧬 +{zone.yields.science}</Chip>}
             {!!zone.yields.chaos && <Chip tone="violet">💠 +{zone.yields.chaos}</Chip>}
             {!!zone.energy && <Chip tone="cyan">⚡ +{zone.energy}</Chip>}
-            {zone.emerald && <Chip tone="violet">💎 ИЗУМРУД</Chip>}
-            <Chip>📂 слотов: {zone.slots}</Chip>
+            {zone.emerald && !zs.emeraldTaken && <Chip tone="violet">💎 ИЗУМРУД</Chip>}
+            <Chip>📂 {zone.slots} слот.</Chip>
+          </div>
+
+          <div className="mt-2 flex flex-wrap items-center gap-1 border border-zinc-800 bg-black/40 p-1.5">
+            <span className="font-mono2 text-[9px] tracking-widest text-zinc-500">
+              ЛАНДШАФТ ВЫГОДЕН:
+            </span>
+            {zone.favored.map((r) => (
+              <Chip key={r} tone="cyan">
+                {ROLE_INFO[r]?.icon} {ROLE_INFO[r]?.name} +25%
+              </Chip>
+            ))}
+          </div>
+
+          <div className="mt-1.5 font-mono2 text-[10px] text-zinc-500">
+            Коридоры: {zone.links.map((l) => ZONE_MAP[l]?.name ?? l).join(" · ")}
           </div>
 
           {locked ? (
             <div className="mt-3 border border-zinc-700 bg-zinc-900/60 p-2 text-[11px] text-zinc-400">
-              🔒 Зона не разведана. Завершите текущий акт кампании, чтобы открыть её.
+              🔒 Сектор не разведан. Завершите текущий акт кампании.
             </div>
           ) : (
             <div className="mt-3 space-y-2">
               {mine ? (
                 <>
-                  <div className="flex items-center justify-between font-mono2 text-[11px]">
-                    <span className="text-zinc-400">ОБОРОНА ГАРНИЗОНА</span>
-                    <span className="text-emerald-300">{Math.round(garrisonDef(s, sel))}</span>
-                  </div>
-                  <div className="flex items-center justify-between font-mono2 text-[11px]">
-                    <span className="text-zinc-400">УКРЕПЛЕНИЯ</span>
-                    <span className="text-zinc-200">×{fortMult(s, sel).toFixed(2)}</span>
-                  </div>
+                  <Stat label="ОБОРОНА ГАРНИЗОНА" value={Math.round(garrisonDef(s, sel))} tone="text-emerald-300" />
+                  <Stat label="УКРЕПЛЕНИЯ" value={`×${fortMult(s, sel).toFixed(2)}`} />
+                  <Stat label="ОПЫТ ГАРНИЗОНА" value={`${vetName(zs)} (+${zs.vet * 10}%)`} />
+                  <Stat
+                    label="СНАБЖЕНИЕ"
+                    value={zs.supplied ? "В СЕТИ" : "ОТРЕЗАН"}
+                    tone={zs.supplied ? "text-emerald-300" : "text-orange-400"}
+                  />
+                  {!zs.supplied && (
+                    <div className="border border-orange-600/60 bg-orange-950/30 p-2 font-mono2 text-[10px] text-orange-200">
+                      Нет коридора до штаба: доход −50%, оборона −25%, недовольство +6/ход.
+                      Возьмите соседний сектор или постройте ЛОГИСТИЧЕСКОЕ ДЕПО.
+                    </div>
+                  )}
                   <div className="flex items-center justify-between font-mono2 text-[11px]">
                     <span className="text-zinc-400">НЕДОВОЛЬСТВО</span>
                     <span className={zs.threat > 70 ? "text-red-400" : "text-zinc-200"}>
@@ -182,11 +269,11 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
                     value={zs.threat}
                     max={100}
                     color={zs.threat > 70 ? "bg-red-500" : zs.threat > 40 ? "bg-orange-400" : "bg-emerald-500"}
-                    height="h-2"
                   />
                   {zone.emerald && !zs.emeraldTaken && (
                     <div className="border border-fuchsia-700/60 bg-fuchsia-950/30 p-2 font-mono2 text-[10px] text-fuchsia-200">
-                      ИЗВЛЕЧЕНИЕ ИЗУМРУДА: {zs.heldTurns}/{mods(s).emeraldFast ? 1 : 2} хода
+                      ИЗВЛЕЧЕНИЕ ИЗУМРУДА: {zs.heldTurns}/{mods(s).emeraldFast ? 1 : 2} ходов
+                      удержания
                     </div>
                   )}
                   <div className="border border-zinc-700 bg-black/40 p-2">
@@ -195,7 +282,7 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
                     </div>
                     {garrisonCount === 0 ? (
                       <div className="font-mono2 text-[10px] text-red-400">
-                        ПУСТО — герои отбьют зону без боя!
+                        ПУСТО — сектор будет потерян при первом же рейде.
                       </div>
                     ) : (
                       Object.entries(zs.garrison).map(([id, n]) => (
@@ -204,6 +291,9 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
                           icon={UNIT_MAP[id]?.icon ?? "🤖"}
                           name={UNIT_MAP[id]?.name ?? id}
                           count={n}
+                          extra={
+                            terrainMult(sel, UNIT_MAP[id]?.role ?? "ground") > 1 ? "+25%" : undefined
+                          }
                         />
                       ))
                     )}
@@ -215,40 +305,44 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
                       disabled={s.cp < 1}
                       onClick={() => setPicker({ mode: "reinforce", zoneId: sel })}
                     >
-                      ➕ УСИЛИТЬ (⌘1)
+                      ➕ УСИЛИТЬ ⌘1
                     </Btn>
-                    <Btn
-                      variant="ghost"
-                      size="sm"
-                      disabled={garrisonCount === 0}
-                      onClick={() => a.recall(sel)}
-                    >
-                      ⤵ ОТОЗВАТЬ
+                    <Btn variant="ghost" size="sm" disabled={garrisonCount === 0} onClick={() => a.recall(sel)}>
+                      ⤵ ОТВЕСТИ
                     </Btn>
                     <Btn
                       variant="ghost"
                       size="sm"
                       disabled={s.cp < 1 || s.rings < 90}
                       onClick={() => a.runOp("broadcast", sel)}
-                      title="Снизить недовольство в зоне на 35"
                     >
-                      📺 ПРОПАГАНДА
+                      📺 ИНФОКАМПАНИЯ
                     </Btn>
                   </div>
                   <StructBuilder s={s} zoneId={sel} a={a} />
                 </>
               ) : (
                 <>
-                  <div className="flex items-center justify-between font-mono2 text-[11px]">
-                    <span className="text-zinc-400">ОБОРОНА ЗОНЫ</span>
-                    <span className="text-red-300">{Math.round(zoneDef(s, sel))}</span>
-                  </div>
+                  <Stat label="ОБОРОНА СЕКТОРА" value={Math.round(zoneDef(s, sel))} tone="text-red-300" />
+                  {zs.sabotage > 0 && (
+                    <Stat
+                      label="ОСЛАБЛЕН ДИВЕРСИЯМИ"
+                      value={`−${Math.round(zs.sabotage * 100)}%`}
+                      tone="text-emerald-300"
+                    />
+                  )}
+                  {!reachable && (
+                    <div className="border border-orange-600/60 bg-orange-950/30 p-2 font-mono2 text-[10px] text-orange-200">
+                      ⛔ НЕТ КОРИДОРА. Штурм возможен только из сектора, граничащего с вашей
+                      территорией. Сначала возьмите: {zone.links.map((l) => ZONE_MAP[l]?.name).join(" / ")}.
+                    </div>
+                  )}
                   {zs.heroId && radar && (
                     <div className="flex items-center gap-2 border border-blue-800/60 bg-blue-950/30 p-2">
                       <Portrait id={zs.heroId} size={40} />
                       <div>
                         <div className="font-display text-[11px] text-blue-200">
-                          {HERO_MAP[zs.heroId].name} ЗДЕСЬ
+                          {HERO_MAP[zs.heroId].name} НА ПОЗИЦИИ
                         </div>
                         <div className="font-mono2 text-[10px] text-zinc-400">
                           сила {Math.round(s.heroes[zs.heroId].power)} · {HERO_MAP[zs.heroId].title}
@@ -258,32 +352,26 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
                   )}
                   {!radar && (
                     <div className="border border-zinc-700 bg-black/40 p-2 font-mono2 text-[10px] text-zinc-500">
-                      НЕТ РЕЙДАРА: расположение героев неизвестно. Постройте РЕЙДАР-ТАРЕЛКУ,
-                      чтобы видеть их точно.
+                      РАДАРА НЕТ: позиции героев не отображаются. Постройте РАДАРНУЮ СТАНЦИЮ.
                     </div>
                   )}
                   <div className="flex flex-wrap gap-2">
                     <Btn
                       variant="primary"
                       size="sm"
-                      disabled={s.cp < 1}
+                      disabled={s.cp < 1 || !reachable}
                       onClick={() => setPicker({ mode: "assault", zoneId: sel })}
                     >
-                      ⚔ ШТУРМ (⌘1)
+                      ⚔ ШТУРМ ⌘1
                     </Btn>
                     <Btn
                       variant="ghost"
                       size="sm"
                       disabled={s.cp < 1 || s.rings < 120}
                       onClick={() => a.runOp("sabotage", sel)}
-                      title="Ослабить оборону зоны на 30%"
                     >
                       💣 ДИВЕРСИЯ
                     </Btn>
-                  </div>
-                  <div className="font-mono2 text-[10px] text-zinc-500">
-                    Атака резерва: {Math.round(forceAtk(s, s.reserve))} · прогноз обороны:{" "}
-                    {Math.round(zoneDef(s, sel))}
                   </div>
                 </>
               )}
@@ -291,35 +379,27 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
           )}
         </Panel>
 
-        <Panel title="СВОДКА ФРОНТА" icon="📈">
-          <div className="grid grid-cols-2 gap-2 font-mono2 text-[11px]">
-            <div className="border border-zinc-700 bg-black/40 p-2">
-              <div className="text-zinc-500">ЗОН ИМПЕРИИ</div>
-              <div className="font-display text-lg text-red-300">
-                {ZONES.filter((z) => z.id !== HQ_ID && s.zones[z.id].owner === "eggman").length}
-                /{ZONES.length - 1}
-              </div>
-            </div>
-            <div className="border border-zinc-700 bg-black/40 p-2">
-              <div className="text-zinc-500">РЕЗЕРВ БАДНИКОВ</div>
-              <div className="font-display text-lg text-yellow-300">
-                {Object.values(s.reserve).reduce((x, y) => x + y, 0)}
-              </div>
-            </div>
+        <Panel title="ОПЕРАТИВНАЯ СВОДКА" icon="📈">
+          <div className="grid grid-cols-3 gap-2 font-mono2 text-[11px]">
+            <Box label="СЕКТОРА" value={`${ZONES.filter((z) => z.id !== HQ_ID && s.zones[z.id].owner === "eggman").length}/${ZONES.length - 1}`} tone="text-red-300" />
+            <Box label="РЕЗЕРВ" value={Object.values(s.reserve).reduce((x, y) => x + y, 0)} tone="text-yellow-300" />
+            <Box
+              label="ВНЕ СЕТИ"
+              value={ZONES.filter((z) => s.zones[z.id].owner === "eggman" && !s.zones[z.id].supplied).length}
+              tone="text-orange-300"
+            />
           </div>
           <div className="mt-2 space-y-1">
             {ZONES.filter((z) => s.zones[z.id].owner === "eggman" && z.id !== HQ_ID)
               .sort((x, y) => s.zones[y.id].threat - s.zones[x.id].threat)
-              .slice(0, 4)
+              .slice(0, 5)
               .map((z) => (
                 <button
                   key={z.id}
                   onClick={() => setSel(z.id)}
                   className="flex w-full items-center gap-2 border border-zinc-800 bg-black/30 px-2 py-1 text-left hover:border-zinc-600"
                 >
-                  <span className="w-24 truncate font-mono2 text-[10px] text-zinc-300">
-                    {z.name}
-                  </span>
+                  <span className="w-28 truncate font-mono2 text-[10px] text-zinc-300">{z.name}</span>
                   <Bar
                     value={s.zones[z.id].threat}
                     max={100}
@@ -349,35 +429,27 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
   );
 }
 
-function zoneIcon(id: string) {
-  const map: Record<string, string> = {
-    greenhill: "🌴",
-    marble: "🏛",
-    aquatic: "🌊",
-    mystic: "🗿",
-    chemical: "🧪",
-    casino: "🎰",
-    icecap: "🏔",
-    lavareef: "🌋",
-    sky: "☁️",
-    angel: "🏝",
-    city: "🏙",
-    deathegg: "🛰",
-  };
-  return map[id] ?? "❓";
+function Stat({ label, value, tone = "text-zinc-200" }: { label: string; value: string | number; tone?: string }) {
+  return (
+    <div className="flex items-center justify-between font-mono2 text-[11px]">
+      <span className="text-zinc-400">{label}</span>
+      <span className={tone}>{value}</span>
+    </div>
+  );
+}
+
+function Box({ label, value, tone }: { label: string; value: string | number; tone: string }) {
+  return (
+    <div className="border border-zinc-700 bg-black/40 p-2">
+      <div className="text-[9px] text-zinc-500">{label}</div>
+      <div className={cx("font-display text-lg", tone)}>{value}</div>
+    </div>
+  );
 }
 
 /* --------------------------------------------------------- struct builder */
 
-function StructBuilder({
-  s,
-  zoneId,
-  a,
-}: {
-  s: GameState;
-  zoneId: string;
-  a: GameActions;
-}) {
+function StructBuilder({ s, zoneId, a }: { s: GameState; zoneId: string; a: GameActions }) {
   const [open, setOpen] = useState(false);
   const zs = s.zones[zoneId];
   const zone = ZONE_MAP[zoneId];
@@ -390,34 +462,33 @@ function StructBuilder({
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between font-mono2 text-[10px] tracking-widest text-zinc-400 hover:text-white"
       >
-        <span>СТРОИТЕЛЬСТВО · СВОБОДНО СЛОТОВ: {free}</span>
+        <span>ИНФРАСТРУКТУРА · СВОБОДНЫХ СЛОТОВ: {free}</span>
         <span>{open ? "▲" : "▼"}</span>
       </button>
       {zs.structures.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1">
           {zs.structures.map((id, i) => (
-            <Chip key={i} tone="yellow">
-              {STRUCT_MAP[id]?.icon} {STRUCT_MAP[id]?.name}
-            </Chip>
+            <button
+              key={i}
+              onClick={() => a.demolish(zoneId, i)}
+              title="Снести объект (вернёт 50% лома)"
+              className="border border-amber-600/60 bg-amber-950/40 px-1.5 py-0.5 font-mono2 text-[10px] text-amber-200 hover:border-red-500 hover:text-red-200"
+            >
+              {STRUCT_MAP[id]?.icon} {STRUCT_MAP[id]?.name} ✕
+            </button>
           ))}
         </div>
       )}
       {open && (
-        <div className="mt-2 space-y-1.5">
+        <div className="mt-2 max-h-72 space-y-1.5 overflow-y-auto pr-1">
           {STRUCTS.map((st) => {
             const techOk = !st.tech || s.researched.includes(st.tech);
-            const unique = st.special && hasStruct(s, st.special);
+            const dup = zs.structures.includes(st.id);
             const enough = s.rings >= st.rings && s.scrap >= st.scrap;
             const room = free >= st.slots;
-            const disabled = !techOk || !!unique || !enough || !room;
+            const disabled = !techOk || dup || !enough || !room;
             return (
-              <div
-                key={st.id}
-                className={cx(
-                  "border border-zinc-800 bg-zinc-900/60 p-2",
-                  disabled && "opacity-50",
-                )}
-              >
+              <div key={st.id} className={cx("border border-zinc-800 bg-zinc-900/60 p-2", disabled && "opacity-50")}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-display text-[11px] text-zinc-200">
                     {st.icon} {st.name}
@@ -433,8 +504,8 @@ function StructBuilder({
                 </div>
                 <div className="mt-0.5 font-mono2 text-[10px] leading-snug text-zinc-500">
                   {st.desc}
-                  {!techOk && ` · нужна технология: ${st.tech?.toUpperCase()}`}
-                  {unique && " · уже построен в империи"}
+                  {!techOk && " · технология не изучена"}
+                  {dup && " · уже построен здесь"}
                   {!room && " · нет слотов"}
                 </div>
               </div>
@@ -463,36 +534,41 @@ export function ForcePicker({
 }) {
   const [force, setForce] = useState<Record<string, number>>({});
   const ids = Object.keys(s.reserve).filter((id) => (s.reserve[id] ?? 0) > 0);
-  const atk = forceAtk(s, force);
-  const def = mode === "assault" ? zoneDef(s, zoneId) : garrisonDef(s, zoneId);
+  const atk = forceAtk(s, force, zoneId);
+  const addedDef = Object.entries(force).reduce(
+    (acc, [id, n]) =>
+      acc + (UNIT_MAP[id]?.def ?? 0) * n * terrainMult(zoneId, UNIT_MAP[id]?.role ?? "ground"),
+    0,
+  );
+  const antiFort = forceAntiFort(force);
+  const rawDef = mode === "assault" ? zoneDef(s, zoneId) : garrisonDef(s, zoneId);
+  const def = mode === "assault" ? rawDef * (1 - antiFort) : rawDef;
   const ratio = atk / Math.max(1, def);
   const forecast =
-    ratio > 1.35
-      ? { t: "ПОБЕДА ПОЧТИ ГАРАНТИРОВАНА", c: "text-emerald-300" }
-      : ratio > 1.05
-        ? { t: "ПРЕИМУЩЕСТВО ВАШЕ", c: "text-lime-300" }
-        : ratio > 0.85
-          ? { t: "РАВНЫЙ БОЙ — РИСК ВЫСОК", c: "text-yellow-300" }
-          : { t: "САМОУБИЙСТВО", c: "text-red-400" };
+    ratio > 1.4
+      ? { t: "ПРЕВОСХОДСТВО ПОДАВЛЯЮЩЕЕ", c: "text-emerald-300" }
+      : ratio > 1.1
+        ? { t: "ПРЕИМУЩЕСТВО НА ВАШЕЙ СТОРОНЕ", c: "text-lime-300" }
+        : ratio > 0.88
+          ? { t: "ПАРИТЕТ · ИСХОД НЕПРЕДСКАЗУЕМ", c: "text-yellow-300" }
+          : { t: "ПОТЕРИ БУДУТ НЕОПРАВДАННЫМИ", c: "text-red-400" };
 
   const setCount = (id: string, n: number) => {
     const max = s.reserve[id] ?? 0;
-    const v = Math.max(0, Math.min(max, n));
-    setForce((f) => ({ ...f, [id]: v }));
+    setForce((f) => ({ ...f, [id]: Math.max(0, Math.min(max, n)) }));
   };
-
   const total = Object.values(force).reduce((x, y) => x + y, 0);
 
   return (
-    <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/80 p-4">
+    <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/85 p-4">
       <div className="animate-pop w-full max-w-lg border border-red-700/70 bg-zinc-950/95 p-4 glow-red">
         <div className="flex items-center justify-between">
           <div>
             <div className="font-display text-sm tracking-[0.2em] text-eggyellow">
-              {mode === "assault" ? "ШТУРМОВАЯ ГРУППА" : "ПЕРЕБРОСКА ГАРНИЗОНА"}
+              {mode === "assault" ? "ФОРМИРОВАНИЕ УДАРНОЙ ГРУППЫ" : "ПЕРЕБРОСКА В ГАРНИЗОН"}
             </div>
             <div className="font-mono2 text-[10px] text-zinc-500">
-              ЦЕЛЬ: {ZONE_MAP[zoneId].name} · КОМАНДНЫХ ОЧКОВ ПОСЛЕ: {s.cp - 1}
+              ЦЕЛЬ: {ZONE_MAP[zoneId].name} · ⌘ ПОСЛЕ ОПЕРАЦИИ: {s.cp - 1}
             </div>
           </div>
           <Btn variant="ghost" size="sm" onClick={onClose}>
@@ -500,22 +576,25 @@ export function ForcePicker({
           </Btn>
         </div>
 
-        <div className="mt-3 max-h-[46vh] space-y-1.5 overflow-y-auto pr-1">
+        <div className="mt-3 max-h-[42vh] space-y-1.5 overflow-y-auto pr-1">
           {ids.length === 0 && (
             <div className="border border-zinc-700 bg-black/40 p-3 text-center font-mono2 text-[11px] text-red-400">
-              РЕЗЕРВ ПУСТ. Соберите бадников на заводе.
+              РЕЗЕРВ ПУСТ. Производственная линия на вкладке ЗАВОД.
             </div>
           )}
           {ids.map((id) => {
             const u = UNIT_MAP[id];
             const n = force[id] ?? 0;
+            const bonus = terrainMult(zoneId, u.role) > 1;
             return (
               <div key={id} className="flex items-center gap-2 border border-zinc-800 bg-zinc-900/60 p-2">
                 <span className="text-lg">{u.icon}</span>
                 <div className="min-w-0 flex-1">
-                  <div className="font-display text-[11px] text-zinc-200">{u.name}</div>
+                  <div className="font-display text-[11px] text-zinc-200">
+                    {u.name} {bonus && <span className="text-cyan-300">+25%</span>}
+                  </div>
                   <div className="font-mono2 text-[10px] text-zinc-500">
-                    ⚔{u.atk} 🛡{u.def} · в резерве {s.reserve[id]}
+                    ⚔{u.atk} 🛡{u.def} · {ROLE_INFO[u.role]?.name} · в резерве {s.reserve[id]}
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
@@ -527,7 +606,7 @@ export function ForcePicker({
                     +
                   </Btn>
                   <Btn size="xs" variant="ghost" onClick={() => setCount(id, s.reserve[id])}>
-                    ВСЕ
+                    ВСЁ
                   </Btn>
                 </div>
               </div>
@@ -537,15 +616,23 @@ export function ForcePicker({
 
         <div className="mt-3 border border-zinc-700 bg-black/50 p-2">
           <div className="flex items-center justify-between font-mono2 text-[11px]">
-            <span className="text-zinc-400">
-              {mode === "assault" ? "АТАКА ГРУППЫ" : "ДОБАВЛЕНА ОБОРОНА"}
+            <span className="text-zinc-400">{mode === "assault" ? "СИЛА УДАРА" : "ПРИРОСТ ОБОРОНЫ"}</span>
+            <span className="text-eggyellow">
+              {Math.round(mode === "assault" ? atk : addedDef * fortMult(s, zoneId))}
             </span>
-            <span className="text-eggyellow">{Math.round(mode === "assault" ? atk : def + atk)}</span>
           </div>
+          {mode === "reinforce" && (
+            <div className="flex items-center justify-between font-mono2 text-[11px]">
+              <span className="text-zinc-400">ОБОРОНА СЕКТОРА СТАНЕТ</span>
+              <span className="text-emerald-300">
+                {Math.round(rawDef + addedDef * fortMult(s, zoneId))}
+              </span>
+            </div>
+          )}
           {mode === "assault" && (
             <>
               <div className="flex items-center justify-between font-mono2 text-[11px]">
-                <span className="text-zinc-400">ОБОРОНА ЦЕЛИ</span>
+                <span className="text-zinc-400">ОБОРОНА ЦЕЛИ{antiFort > 0 ? " (с прорывом)" : ""}</span>
                 <span className="text-red-300">{Math.round(def)}</span>
               </div>
               <div className="mt-1 h-2 w-full bg-zinc-800">
@@ -563,13 +650,8 @@ export function ForcePicker({
           <Btn variant="ghost" size="sm" onClick={() => setForce({})}>
             СБРОС
           </Btn>
-          <Btn
-            variant="primary"
-            size="lg"
-            disabled={total === 0 || s.cp < 1}
-            onClick={() => onConfirm(force)}
-          >
-            {mode === "assault" ? "⚔ В АТАКУ!" : "🚚 ПЕРЕБРОСИТЬ"}
+          <Btn variant="primary" size="lg" disabled={total === 0 || s.cp < 1} onClick={() => onConfirm(force)}>
+            {mode === "assault" ? "⚔ НАЧАТЬ ШТУРМ" : "🚚 ПЕРЕБРОСИТЬ"}
           </Btn>
         </div>
       </div>

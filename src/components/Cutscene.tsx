@@ -137,6 +137,9 @@ function CHARS_NAME(id: string): string {
     knuckles: "НАКЛЗ",
     rouge: "РУЖ",
     shadow: "ШЭДОУ",
+    silver: "СИЛЬВЕР",
+    gunfleet: "ФЛОТ G.U.N.",
+    metal: "МЕТАЛ СОНИК",
     gun: "КОМАНДОВАНИЕ G.U.N.",
     narrator: "ХРОНИКА МОБИУСА",
   };

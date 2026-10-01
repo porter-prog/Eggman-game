@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DIFFS } from "./game/data";
 import {
   applyEventChoice,
   assault as doAssault,
   buildStruct as doBuildStruct,
   buildUnits as doBuildUnits,
+  chooseDoctrine as doDoctrine,
   clearSave,
   createGame,
+  demolish as doDemolish,
   endTurn,
   finishFinalBattle,
   fundDeathEgg as doFund,
@@ -45,11 +47,41 @@ export default function App() {
   const [turnReport, setTurnReport] = useState(false);
   const [hasSave, setHasSave] = useState<boolean>(() => !!loadGame());
 
+  const stateRef = useRef<GameState | null>(null);
+  const reportRef = useRef<BattleReport | null>(null);
+  const turnRef = useRef(false);
+  stateRef.current = state;
+  reportRef.current = report;
+  turnRef.current = turnReport;
+
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), 2800);
     return () => window.clearTimeout(t);
   }, [toast]);
+
+  /* горячие клавиши: 1..5 — вкладки, Enter/E — завершить ход */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (screen !== "game" || !stateRef.current) return;
+      const st = stateRef.current;
+      if (st.pendingEvent || st.pendingCutscene || st.status !== "play") return;
+      const tabs: TabId[] = ["map", "build", "lab", "ops", "intel"];
+      const idx = ["1", "2", "3", "4", "5"].indexOf(e.key);
+      if (idx >= 0) {
+        setTab(tabs[idx]);
+        return;
+      }
+      if (e.key === "Enter" || e.key.toLowerCase() === "e") {
+        if (!reportRef.current && !turnRef.current) {
+          setState(endTurn(st));
+          setTurnReport(true);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [screen]);
 
   useEffect(() => {
     if (!state) return;
@@ -137,6 +169,8 @@ export default function App() {
   const a: GameActions = {
     buildUnits: (unitId, count) => apply(() => doBuildUnits(state, unitId, count)),
     buildStruct: (zoneId, structId) => apply(() => doBuildStruct(state, zoneId, structId)),
+    demolish: (zoneId, idx) => apply(() => doDemolish(state, zoneId, idx)),
+    chooseDoctrine: (id) => apply(() => doDoctrine(state, id)),
     setResearch: (techId) => apply(() => doResearch(state, techId)),
     assault: (zoneId, force) => apply(() => doAssault(state, zoneId, force)),
     reinforce: (zoneId, force) => apply(() => doReinforce(state, zoneId, force)),
@@ -203,7 +237,8 @@ export default function App() {
           СЛОЖНОСТЬ: <span className="text-zinc-300">{DIFFS[state.diff].name}</span>
         </span>
         <span className="hidden md:inline">
-          Подсказка: держите в каждой зоне оборону гарнизона выше 40, иначе герои её отобьют.
+          Клавиши: <span className="text-zinc-300">1–5</span> — вкладки ·{" "}
+          <span className="text-zinc-300">ENTER</span> — завершить ход
         </span>
         <div className="ml-auto flex items-center gap-2">
           <span>АВТОСОХРАНЕНИЕ · ХОД {state.turn}</span>

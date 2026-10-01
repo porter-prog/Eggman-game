@@ -1,11 +1,31 @@
 export type ResourceKey = "rings" | "scrap" | "science" | "chaos";
 export type Owner = "eggman" | "heroes" | "neutral";
 export type Difficulty = "genius" | "mad" | "lord";
+export type UnitRole =
+  | "ground"
+  | "air"
+  | "water"
+  | "heavy"
+  | "elite"
+  | "science"
+  | "intel";
+
+export type StructSpecial =
+  | "radar"
+  | "prison"
+  | "extractor"
+  | "depot"
+  | "jammer"
+  | "media"
+  | "academy"
+  | "shipyard";
 
 export interface UnitDef {
   id: string;
   name: string;
+  en: string;
   icon: string;
+  role: UnitRole;
   rings: number;
   scrap: number;
   chaos?: number;
@@ -15,6 +35,7 @@ export interface UnitDef {
   build: number;
   tech?: string;
   antiHero?: number;
+  antiFort?: number;
   desc: string;
   tag?: string;
 }
@@ -29,10 +50,11 @@ export interface StructDef {
   yields: Partial<Record<ResourceKey, number>>;
   fort: number;
   assembly?: number;
+  energy?: number;
   slots: number;
   tech?: string;
   desc: string;
-  special?: "radar" | "prison" | "extractor";
+  special?: StructSpecial;
 }
 
 export interface ZoneDef {
@@ -50,6 +72,9 @@ export interface ZoneDef {
   emerald?: boolean;
   hue: string;
   ring: string;
+  links: string[];
+  favored: UnitRole[];
+  terrain: string;
   desc: string;
   homeHero?: string;
 }
@@ -58,14 +83,19 @@ export interface TechMods {
   atk?: number;
   def?: number;
   income?: number;
+  science?: number;
   energy?: number;
   assembly?: number;
   fort?: number;
   chaos?: number;
   threatGrowth?: number;
+  unrest?: number;
+  supplyRange?: number;
+  intel?: number;
   emeraldFast?: boolean;
   cp?: number;
   heroPower?: number;
+  unitDiscount?: number;
 }
 
 export interface TechDef {
@@ -80,6 +110,16 @@ export interface TechDef {
   mods: TechMods;
 }
 
+export type HeroAbility =
+  | "doubleRaid"
+  | "sabotage"
+  | "inspire"
+  | "guardian"
+  | "steal"
+  | "rival"
+  | "psychic"
+  | "fleet";
+
 export interface HeroDef {
   id: string;
   name: string;
@@ -87,7 +127,7 @@ export interface HeroDef {
   color: string;
   power: number;
   act: number;
-  ability: "doubleRaid" | "sabotage" | "inspire" | "guardian" | "steal" | "rival";
+  ability: HeroAbility;
   desc: string;
 }
 
@@ -100,6 +140,8 @@ export interface ZoneState {
   emeraldTaken: boolean;
   heroId: string | null;
   sabotage: number;
+  vet: number;
+  supplied: boolean;
 }
 
 export interface HeroState {
@@ -107,6 +149,7 @@ export interface HeroState {
   captured: boolean;
   hits: number;
   cooldown: number;
+  grudge: number;
 }
 
 export interface LogEntry {
@@ -154,10 +197,13 @@ export interface GameState {
   emeralds: number;
   deathEgg: number;
   globalThreat: number;
+  doctrine: string | null;
+  doctrineOffered: boolean;
+  intel: number;
   log: LogEntry[];
   usedEvents: string[];
   pendingEvent: string | null;
-  pendingCutscene: { dialogues: Dialogue[]; kind: "act" | "ending" } | null;
+  pendingCutscene: { dialogues: Dialogue[]; kind: "act" | "ending" | "interlude" } | null;
   reports: BattleReport[];
   summary: string[];
   built: number;
@@ -168,4 +214,5 @@ export interface GameState {
   status: "play" | "final" | "over";
   ending: "victory" | "defeat" | null;
   lastRaidTargets: string[];
+  seenInterludes: string[];
 }

@@ -113,7 +113,7 @@ export function Hud({
             value={`${s.emeralds}/${EMERALDS_TOTAL}`}
             tone="text-emerald-200"
           />
-          <Res icon="🛰" label="Дез Эгг" value={`${s.deathEgg}%`} tone="text-red-300" />
+          <Res icon="🛰" label="Дэт Эгг" value={`${s.deathEgg}%`} tone="text-red-300" />
         </div>
 
         <div className="flex items-center gap-2 px-3">
@@ -153,7 +153,7 @@ export function Hud({
         ))}
         <div className="ml-auto hidden items-center gap-2 pr-1 font-mono2 text-[10px] text-zinc-500 sm:flex">
           {brown && <span className="text-red-400">⚠ ЭНЕРГОДЕФИЦИТ</span>}
-          {s.zones[HQ_ID] && <span>БАЗА: ДЕЗ ЭГГ (НЕУЯЗВИМА)</span>}
+          {s.zones[HQ_ID] && <span>ШТАБ: ДЭТ ЭГГ · ОРБИТА</span>}
         </div>
       </div>
 

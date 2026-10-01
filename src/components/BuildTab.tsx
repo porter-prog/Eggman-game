@@ -1,64 +1,90 @@
 import { useState } from "react";
-import { STRUCT_MAP, UNITS, UNIT_MAP } from "../game/data";
+import { ROLE_INFO, STRUCT_MAP, UNITS, UNIT_MAP, ZONE_MAP } from "../game/data";
 import {
   assemblyLeft,
   assemblyMax,
+  countStruct,
   energyUse,
   isBrownout,
   production,
   unitCost,
 } from "../game/engine";
-import type { GameState } from "../game/types";
+import type { GameState, UnitRole } from "../game/types";
 import type { GameActions } from "./actions";
 import { Btn, Chip, Panel, cx } from "./ui";
+
+const FILTERS: { id: UnitRole | "all"; label: string }[] = [
+  { id: "all", label: "ВСЕ" },
+  { id: "ground", label: "НАЗЕМНЫЕ" },
+  { id: "air", label: "АВИАЦИЯ" },
+  { id: "water", label: "АМФИБИИ" },
+  { id: "heavy", label: "ТЯЖЁЛЫЕ" },
+  { id: "elite", label: "ЭЛИТА" },
+];
 
 export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [scrap, setScrap] = useState<Record<string, number>>({});
+  const [filter, setFilter] = useState<UnitRole | "all">("all");
   const brown = isBrownout(s);
   const p = production(s);
 
-  const ownedFactories = Object.values(s.zones)
-    .flatMap((z) => z.structures)
-    .filter((st) => st === "factory").length;
+  const list = UNITS.filter((u) => filter === "all" || u.role === filter);
 
   return (
     <div className="h-full overflow-y-auto p-3">
-      <div className="mb-3 grid gap-2 sm:grid-cols-3">
-        <div className="border border-zinc-700 bg-black/40 p-3">
-          <div className="font-mono2 text-[10px] tracking-widest text-zinc-500">ОЧКИ СБОРКИ</div>
-          <div className="font-display text-2xl text-eggyellow">
-            {assemblyLeft(s)}
-            <span className="text-sm text-zinc-500">/{assemblyMax(s)}</span>
-          </div>
-          <div className="font-mono2 text-[10px] text-zinc-500">
-            🏭 заводов: {ownedFactories} (каждый +3)
-          </div>
-        </div>
-        <div className={cx("border p-3", brown ? "border-red-600 bg-red-950/40" : "border-zinc-700 bg-black/40")}>
-          <div className="font-mono2 text-[10px] tracking-widest text-zinc-500">ЭНЕРГОБАЛАНС</div>
-          <div className={cx("font-display text-2xl", brown ? "text-red-400" : "text-cyan-300")}>
-            {p.energy}
-            <span className="text-sm text-zinc-500">/{energyUse(s)}</span>
-          </div>
-          <div className="font-mono2 text-[10px] text-zinc-500">
-            {brown ? "⚠ ДЕФИЦИТ: −35% к бою, потери техники" : "Производство / потребление"}
-          </div>
-        </div>
-        <div className="border border-zinc-700 bg-black/40 p-3">
-          <div className="font-mono2 text-[10px] tracking-widest text-zinc-500">РЕЗЕРВ</div>
-          <div className="font-display text-2xl text-yellow-300">
-            {Object.values(s.reserve).reduce((x, y) => x + y, 0)}
-          </div>
-          <div className="font-mono2 text-[10px] text-zinc-500">
-            всего собрано за кампанию: {s.built}
-          </div>
-        </div>
+      <div className="mb-3 grid gap-2 sm:grid-cols-4">
+        <Card
+          label="ОЧКИ СБОРКИ"
+          value={`${assemblyLeft(s)}/${assemblyMax(s)}`}
+          tone="text-eggyellow"
+          sub={`🏭 заводов: ${countStruct(s, "factory")} · верфей: ${countStruct(s, "shipyard")}`}
+        />
+        <Card
+          label="ЭНЕРГОБАЛАНС"
+          value={`${p.energy}/${energyUse(s)}`}
+          tone={brown ? "text-red-400" : "text-cyan-300"}
+          sub={brown ? "⚠ ДЕФИЦИТ: −35% к бою, списание техники" : "производство / потребление"}
+          warn={brown}
+        />
+        <Card
+          label="РЕЗЕРВ"
+          value={Object.values(s.reserve).reduce((x, y) => x + y, 0)}
+          tone="text-yellow-300"
+          sub={`всего собрано: ${s.built}`}
+        />
+        <Card
+          label="КАЗНА"
+          value={`🟡${s.rings}`}
+          tone="text-amber-200"
+          sub={`⚙️${s.scrap} лома · 💠${s.chaos} хаоса`}
+        />
       </div>
 
-      <Panel title="КОНВЕЙЕР БАДНИКОВ" icon="🏭">
+      <Panel
+        title="ПРОИЗВОДСТВЕННАЯ ЛИНИЯ"
+        icon="🏭"
+        right={
+          <div className="flex flex-wrap gap-1">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                onClick={() => setFilter(f.id)}
+                className={cx(
+                  "border px-1.5 py-0.5 font-mono2 text-[9px] tracking-wider",
+                  filter === f.id
+                    ? "border-eggyellow text-eggyellow"
+                    : "border-zinc-700 text-zinc-500 hover:text-zinc-300",
+                )}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        }
+      >
         <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-          {UNITS.map((u) => {
+          {list.map((u) => {
             const locked = !!u.tech && !s.researched.includes(u.tech);
             const c = unitCost(s, u.id);
             const n = counts[u.id] ?? 1;
@@ -88,9 +114,9 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
                     <div className="font-display text-[12px] tracking-wider text-zinc-100">
                       {u.name}
                     </div>
+                    <div className="font-mono2 text-[9px] text-zinc-600">{u.en}</div>
                     <div className="font-mono2 text-[10px] text-zinc-500">
-                      {u.tag} · ⚔{u.atk} 🛡{u.def} ⚡{u.upkeep} 🔧{u.build}
-                      {u.antiHero ? ` · 🎯+${u.antiHero}` : ""}
+                      {ROLE_INFO[u.role]?.icon} {u.tag} · ⚔{u.atk} 🛡{u.def} ⚡{u.upkeep} 🔧{u.build}
                     </div>
                   </div>
                 </div>
@@ -99,19 +125,17 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
                   <Chip tone="yellow">🟡 {c.rings}</Chip>
                   {!!c.scrap && <Chip>⚙️ {c.scrap}</Chip>}
                   {!!c.chaos && <Chip tone="violet">💠 {c.chaos}</Chip>}
-                  {locked && <Chip tone="red">🔒 {u.tech?.toUpperCase()}</Chip>}
+                  {!!u.antiHero && <Chip tone="red">🎯 анти-герой +{u.antiHero}</Chip>}
+                  {!!u.antiFort && <Chip tone="cyan">🧱 прорыв {Math.round(u.antiFort * 100)}%</Chip>}
+                  {locked && <Chip tone="red">🔒 нужна технология</Chip>}
                 </div>
                 {!locked && (
                   <div className="mt-2 flex items-center gap-1">
-                    <Btn size="xs" variant="ghost" onClick={() => setCounts((c2) => ({ ...c2, [u.id]: Math.max(1, n - 1) }))}>
+                    <Btn size="xs" variant="ghost" onClick={() => setCounts((x) => ({ ...x, [u.id]: Math.max(1, n - 1) }))}>
                       −
                     </Btn>
                     <span className="w-7 text-center font-display text-sm text-eggyellow">{n}</span>
-                    <Btn
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => setCounts((c2) => ({ ...c2, [u.id]: Math.min(20, n + 1) }))}
-                    >
+                    <Btn size="xs" variant="ghost" onClick={() => setCounts((x) => ({ ...x, [u.id]: Math.min(20, n + 1) }))}>
                       +
                     </Btn>
                     <Btn
@@ -121,7 +145,7 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
                       className="ml-auto"
                       onClick={() => a.buildUnits(u.id, n)}
                     >
-                      СОБРАТЬ
+                      В ПРОИЗВОДСТВО
                     </Btn>
                   </div>
                 )}
@@ -131,19 +155,19 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
         </div>
       </Panel>
 
-      <div className="mt-3">
-        <Panel title="РЕЦИКЛИНГ РЕЗЕРВА" icon="♻️">
+      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+        <Panel title="ПЕРЕПЛАВКА РЕЗЕРВА" icon="♻️">
           <p className="mb-2 font-mono2 text-[10px] text-zinc-500">
-            Разберите ненужных бадников: вернётся ~35% стоимости ломом. Занимает 0 командных очков.
+            Возврат ~35% стоимости ломом. Командных очков не требует.
           </p>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2">
             {Object.entries(s.reserve)
               .filter(([, n]) => n > 0)
               .map(([id, n]) => (
                 <div key={id} className="flex items-center gap-2 border border-zinc-800 bg-black/40 p-2">
                   <span className="text-lg">{UNIT_MAP[id]?.icon}</span>
                   <div className="min-w-0 flex-1">
-                    <div className="font-display text-[11px] text-zinc-200">
+                    <div className="truncate font-display text-[11px] text-zinc-200">
                       {UNIT_MAP[id]?.name}
                     </div>
                     <div className="font-mono2 text-[10px] text-zinc-500">в резерве: {n}</div>
@@ -151,9 +175,7 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
                   <Btn size="xs" variant="ghost" onClick={() => setScrap((x) => ({ ...x, [id]: Math.max(0, (x[id] ?? 0) - 1) }))}>
                     −
                   </Btn>
-                  <span className="w-7 text-center font-display text-sm text-cyan-300">
-                    {scrap[id] ?? 0}
-                  </span>
+                  <span className="w-7 text-center font-display text-sm text-cyan-300">{scrap[id] ?? 0}</span>
                   <Btn size="xs" variant="ghost" onClick={() => setScrap((x) => ({ ...x, [id]: Math.min(n, (x[id] ?? 0) + 1) }))}>
                     +
                   </Btn>
@@ -163,35 +185,40 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
               <div className="font-mono2 text-[11px] text-zinc-500">Резерв пуст.</div>
             )}
           </div>
-          <div className="mt-2">
-            <Btn
-              variant="default"
-              size="sm"
-              disabled={Object.values(scrap).every((v) => !v)}
-              onClick={() => {
-                const force: Record<string, number> = {};
-                for (const [id, n] of Object.entries(scrap)) if (n > 0) force[id] = n;
-                a.recycle(force);
-                setScrap({});
-              }}
-            >
-              ♻️ ПЕРЕРАБОТАТЬ
-            </Btn>
-          </div>
+          <Btn
+            variant="default"
+            size="sm"
+            className="mt-2"
+            disabled={Object.values(scrap).every((v) => !v)}
+            onClick={() => {
+              const force: Record<string, number> = {};
+              for (const [id, n] of Object.entries(scrap)) if (n > 0) force[id] = n;
+              a.recycle(force);
+              setScrap({});
+            }}
+          >
+            ♻️ ПЕРЕПЛАВИТЬ
+          </Btn>
         </Panel>
-      </div>
 
-      <div className="mt-3">
-        <Panel title="ИНФРАСТРУКТУРА ИМПЕРИИ" icon="🏗">
-          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+        <Panel title="ИНФРАСТРУКТУРА ПО СЕКТОРАМ" icon="🏗">
+          <div className="space-y-1.5">
             {Object.entries(s.zones)
               .filter(([, z]) => z.owner === "eggman")
               .map(([zoneId, z]) => (
                 <div key={zoneId} className="border border-zinc-800 bg-black/40 p-2">
-                  <div className="font-display text-[11px] text-zinc-200">{zoneId}</div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-display text-[11px] text-zinc-200">
+                      {ZONE_MAP[zoneId]?.name ?? zoneId}
+                    </span>
+                    <span className="font-mono2 text-[9px] text-zinc-500">
+                      {z.structures.length}/{ZONE_MAP[zoneId]?.slots ?? 0} слот.
+                      {!z.supplied && <span className="ml-1 text-orange-400">⛓</span>}
+                    </span>
+                  </div>
                   <div className="mt-1 flex flex-wrap gap-1">
                     {z.structures.length === 0 && (
-                      <span className="font-mono2 text-[10px] text-zinc-600">пусто</span>
+                      <span className="font-mono2 text-[10px] text-zinc-600">не застроен</span>
                     )}
                     {z.structures.map((st, i) => (
                       <Chip key={i} tone="yellow">
@@ -203,10 +230,32 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
               ))}
           </div>
           <div className="mt-2 font-mono2 text-[10px] text-zinc-500">
-            Стройте объекты на вкладке КАРТА, выбрав зону империи.
+            Строительство ведётся на вкладке КАРТА в выбранном секторе.
           </div>
         </Panel>
       </div>
+    </div>
+  );
+}
+
+function Card({
+  label,
+  value,
+  sub,
+  tone,
+  warn,
+}: {
+  label: string;
+  value: string | number;
+  sub: string;
+  tone: string;
+  warn?: boolean;
+}) {
+  return (
+    <div className={cx("border p-3", warn ? "border-red-600 bg-red-950/40" : "border-zinc-700 bg-black/40")}>
+      <div className="font-mono2 text-[10px] tracking-widest text-zinc-500">{label}</div>
+      <div className={cx("font-display text-2xl", tone)}>{value}</div>
+      <div className="font-mono2 text-[10px] text-zinc-500">{sub}</div>
     </div>
   );
 }
