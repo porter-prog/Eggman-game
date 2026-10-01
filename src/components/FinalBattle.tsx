@@ -29,9 +29,9 @@ const TACTICS: Tactic[] = [
   },
   {
     id: "emp",
-    name: "ЭМИ-ИМПУЛЬС",
+    name: "EMP-ИМПУЛЬС",
     icon: "🌐",
-    desc: "Импульс сбивает резонанс Изумрудов и гасит супер-форму на несколько секунд.",
+    desc: "Импульс сбивает резонанс Chaos Emerald и гасит супер-форму на несколько секунд.",
     dmgMult: 0.7,
     flat: 20,
     taken: 10,
@@ -41,7 +41,7 @@ const TACTICS: Tactic[] = [
     id: "drones",
     name: "РОЙ ПЕРЕХВАТЧИКОВ",
     icon: "✈️",
-    desc: "Эгг Интерсепторы берут его в клещи и навязывают манёвренный бой.",
+    desc: "Egg Interceptors берут его в клещи и навязывают манёвренный бой.",
     dmgMult: 1.15,
     flat: 12,
     taken: 24,
@@ -60,7 +60,7 @@ const TACTICS: Tactic[] = [
     id: "cannon",
     name: "ПУШКА ХАОСА",
     icon: "💠",
-    desc: "Главный калибр станции. Залп концентрированной энергии Изумрудов в упор.",
+    desc: "Главный калибр станции. Залп концентрированной энергии Chaos Emerald в упор.",
     dmgMult: 0.9,
     flat: 85,
     taken: 62,
@@ -68,7 +68,7 @@ const TACTICS: Tactic[] = [
   },
   {
     id: "duel",
-    name: "ЭГГ-МОБИЛЬ В БЛИЖНИЙ БОЙ",
+    name: "EGG MOBILE В БЛИЖНИЙ БОЙ",
     icon: "🥚",
     desc: "Лично. В кабине. Как двадцать лет назад на Летающей Батарее. Каждый заход злит его сильнее — и делает предсказуемее.",
     dmgMult: 1.0,
@@ -77,7 +77,7 @@ const TACTICS: Tactic[] = [
   },
   {
     id: "metal",
-    name: "ВЫПУСТИТЬ МЕТАЛ СОНИКА",
+    name: "ВЫПУСТИТЬ METAL SONIC",
     icon: "🦾",
     desc: "Клон против оригинала. Наконец-то.",
     dmgMult: 1.25,
@@ -125,7 +125,7 @@ export function FinalBattle({
   const [boost, setBoost] = useState(1);
   const [usedOnce, setUsedOnce] = useState<string[]>([]);
   const [lines, setLines] = useState<string[]>([
-    `ДЭТ ЭГГ НА БОЕВОЙ ПОЗИЦИИ. Супер Соник вышел на дистанцию. Запас прочности станции: ${EGG_MAX}.`,
+    `DEATH EGG НА БОЕВОЙ ПОЗИЦИИ. Super Sonic вышел на дистанцию. Запас прочности станции: ${EGG_MAX}.`,
   ]);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<"win" | "lose" | null>(null);
@@ -144,7 +144,7 @@ export function FinalBattle({
     if (busy || result) return;
     setBusy(true);
     const dmg = Math.round((base * t.dmgMult + t.flat) * boost * (0.9 + Math.random() * 0.25));
-    // Соник бьёт больнее, чем дольше тянется бой
+    // Sonic бьёт больнее, чем дольше тянется бой
     const taken = Math.round(t.taken * (0.85 + Math.random() * 0.35) * (1 + (round - 1) * 0.08));
     const newSonic = Math.max(0, sonicHP - dmg);
     const newEgg = Math.min(EGG_MAX, Math.max(0, eggHP - taken + (t.heal ?? 0)));
@@ -163,7 +163,7 @@ export function FinalBattle({
       if (newSonic <= 0) {
         setResult("win");
         setLines([
-          "РЕЗОНАНС СОРВАН. Золотое свечение гаснет, Изумруды рассыпаются по орбите.",
+          "РЕЗОНАНС СОРВАН. Золотое свечение гаснет, Chaos Emeralds рассыпаются по орбите.",
           ...newLines,
         ]);
       } else if (newEgg <= 0) {
@@ -196,7 +196,7 @@ export function FinalBattle({
               ФИНАЛЬНАЯ БИТВА
             </div>
             <div className="font-mono2 text-[10px] text-zinc-500">
-              ДЭТ ЭГГ · ОРБИТА МОБИУСА · РАУНД {Math.min(round, ROUNDS)}/{ROUNDS}
+              DEATH EGG · ОРБИТА МОБИУСА · РАУНД {Math.min(round, ROUNDS)}/{ROUNDS}
             </div>
           </div>
           <div className="font-mono2 text-[10px] text-zinc-500">
@@ -210,7 +210,7 @@ export function FinalBattle({
               <Portrait id="supersonic" size={140} className="border-2 border-amber-400/70" />
             </div>
             <div className="mt-2 font-display text-[12px] tracking-[0.2em] text-amber-200">
-              СУПЕР СОНИК
+              SUPER SONIC
             </div>
             <Bar
               value={sonicHP}
@@ -233,7 +233,7 @@ export function FinalBattle({
               <Portrait id="eggman" size={140} className="border-2 border-red-500/70" />
             </div>
             <div className="mt-2 font-display text-[12px] tracking-[0.2em] text-red-200">
-              ДЭТ ЭГГ (ВЫ)
+              DEATH EGG (ВЫ)
             </div>
             <Bar
               value={eggHP}
@@ -246,7 +246,7 @@ export function FinalBattle({
         </div>
 
         {result === null ? (
-          <Panel title="ПРИКАЗ ДОКТОРА ЭГГМАНА" icon="🎯">
+          <Panel title="ПРИКАЗ DR. EGGMAN" icon="🎯">
             <div className="grid gap-2 md:grid-cols-3">
               {options.map((t) => (
                 <button
@@ -285,8 +285,8 @@ export function FinalBattle({
               </div>
               <div className="mt-1 font-mono2 text-[12px] text-zinc-400">
                 {result === "win"
-                  ? "Супер-форма погашена, Изумруды рассеяны. Станция удержана — и планета вместе с ней."
-                  : "Дэт Эгг повреждён, но подлежит восстановлению. Ремонт — и новая попытка."}
+                  ? "Супер-форма погашена, Chaos Emeralds рассеяны. Станция удержана — и планета вместе с ней."
+                  : "Death Egg повреждён, но подлежит восстановлению. Ремонт — и новая попытка."}
               </div>
               <Btn
                 variant={result === "win" ? "gold" : "primary"}

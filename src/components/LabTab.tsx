@@ -1,10 +1,14 @@
 import { DOCTRINES, EMERALDS_TOTAL, TECHS } from "../game/data";
 import {
   canLaunch,
+  chaosReserveBonus,
   deathEggCap,
+  deathEggExtraSlots,
+  intelTacticalBonus,
   launchBlockers,
   mods,
   production,
+  zoneSlots,
 } from "../game/engine";
 import type { GameState } from "../game/types";
 import type { GameActions } from "./actions";
@@ -22,6 +26,9 @@ export function LabTab({ s, a }: { s: GameState; a: GameActions }) {
   const ready = canLaunch(s);
   const cap = deathEggCap(s);
   const sci = production(s).science;
+  const sectionChaosCost = s.deathEgg >= 40 ? 2 : 0;
+  const sectionIntelCost = s.deathEgg >= 70 ? 3 : 0;
+  const canFundSection = s.deathEgg < cap && s.rings >= 600 && s.scrap >= 420 && s.chaos >= sectionChaosCost && s.intel >= sectionIntelCost;
   const activeDoc = DOCTRINES.find((d) => d.id === s.doctrine);
 
   return (
@@ -175,13 +182,15 @@ export function LabTab({ s, a }: { s: GameState; a: GameActions }) {
               <span>🚚 радиус снабжения +{m.supplyRange}</span>
               <span>🏷 скидка на юниты {Math.round(m.unitDiscount * 100)}%</span>
               <span>💎 быстрая добыча: {m.emeraldFast ? "да" : "нет"}</span>
+              <span>🕵️ развед-бонус боя +{Math.round(intelTacticalBonus(s) * 100)}%</span>
+              <span>💠 chaos-бонус боя +{Math.round(chaosReserveBonus(s) * 100)}%</span>
             </div>
           </Panel>
         </div>
 
         {/* ------------------------------------------------------ death egg */}
         <div className="space-y-3">
-          <Panel title="ПРОГРАММА «ДЭТ ЭГГ»" icon="🛰">
+          <Panel title="ПРОГРАММА «DEATH EGG»" icon="🛰">
             <div className="flex items-center justify-center py-2">
               <div className={cx(ready ? "animate-floaty" : "opacity-85")}>
                 <DeathEggArt size={150} glow={s.deathEgg >= 60} />
@@ -196,12 +205,13 @@ export function LabTab({ s, a }: { s: GameState; a: GameActions }) {
             />
             <div className="mt-2 space-y-1 font-mono2 text-[10px] text-zinc-400">
               <div>
-                Хаос-Изумруды:{" "}
+                Chaos Emeralds:{" "}
                 <span className="text-emerald-300">
                   {s.emeralds}/{EMERALDS_TOTAL}
                 </span>
               </div>
               <div>Автомонтаж: {s.researched.includes("chaos3") ? "+8%/ход" : "не активен"}</div>
+              <div>Слоты DEATH EGG: <span className="text-cyan-300">{zoneSlots(s, "deathegg")}</span> (+{deathEggExtraSlots(s)} от секций)</div>
               <div>
                 Текущий лимит монтажа:{" "}
                 <span className={cap >= 100 ? "text-emerald-300" : "text-red-300"}>{cap}%</span>
@@ -211,10 +221,10 @@ export function LabTab({ s, a }: { s: GameState; a: GameActions }) {
               <Btn
                 variant="default"
                 size="sm"
-                disabled={s.deathEgg >= cap || s.rings < 100 || s.scrap < 20}
+                disabled={!canFundSection}
                 onClick={a.fundDeathEgg}
               >
-                🔧 МОНТАЖ СЕКЦИЙ (🟡100 ⚙️20 → +8%)
+                🔧 МОНТАЖ СЕКЦИЙ (🟡600 ⚙️420{sectionChaosCost ? ` 💠${sectionChaosCost}` : ""}{sectionIntelCost ? ` 🕵️${sectionIntelCost}` : ""} → +8% и +6 слотов HQ)
               </Btn>
               <Btn
                 variant={ready ? "gold" : "ghost"}
@@ -223,7 +233,7 @@ export function LabTab({ s, a }: { s: GameState; a: GameActions }) {
                 onClick={a.launch}
                 className={ready ? "animate-pulse" : ""}
               >
-                🚀 АКТИВИРОВАТЬ ДЭТ ЭГГ
+                🚀 АКТИВИРОВАТЬ DEATH EGG
               </Btn>
               {!ready && (
                 <div className="font-mono2 text-[10px] text-zinc-500">

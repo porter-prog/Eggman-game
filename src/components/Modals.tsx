@@ -1,4 +1,4 @@
-import { UNIT_MAP, ZONE_MAP } from "../game/data";
+import { UNIT_MAP, ZONES, ZONE_MAP } from "../game/data";
 import { EVENT_MAP } from "../game/events";
 import type { BattleReport, GameState } from "../game/types";
 import { Btn, Chip, Portrait, cx } from "./ui";
@@ -11,6 +11,9 @@ export function TurnReportModal({
   onClose: () => void;
 }) {
   const good = s.reports.every((r) => r.win);
+  const hotZones = ZONES.filter(
+    (z) => z.id !== "deathegg" && s.zones[z.id]?.owner === "eggman" && s.zones[z.id].threat >= 70,
+  ).sort((a, b) => s.zones[b.id].threat - s.zones[a.id].threat);
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
       <div className="animate-pop max-h-[88vh] w-full max-w-2xl overflow-y-auto border border-red-700/70 bg-zinc-950/95 p-4 glow-red">
@@ -33,6 +36,44 @@ export function TurnReportModal({
             </div>
           ))}
         </div>
+
+
+        {(s.threatLog.length > 0 || hotZones.length > 0) && (
+          <div className="mt-4 grid gap-2 md:grid-cols-2">
+            {s.threatLog.length > 0 && (
+              <div className="border border-orange-700/60 bg-orange-950/20 p-2">
+                <div className="font-display text-[11px] tracking-[0.2em] text-orange-300">
+                  ДИНАМИКА УГРОЗЫ
+                </div>
+                <div className="mt-1 space-y-0.5 font-mono2 text-[10px] text-zinc-300">
+                  {s.threatLog.map((x, i) => (
+                    <div key={i} className="flex justify-between gap-2">
+                      <span>{x.label}</span>
+                      <span className={x.delta > 0 ? "text-red-300" : "text-emerald-300"}>
+                        {x.delta > 0 ? "+" : ""}{x.delta}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {hotZones.length > 0 && (
+              <div className="border border-red-700/60 bg-red-950/20 p-2">
+                <div className="font-display text-[11px] tracking-[0.2em] text-red-300">
+                  РИСК ВОССТАНИЯ
+                </div>
+                <div className="mt-1 space-y-0.5 font-mono2 text-[10px] text-zinc-300">
+                  {hotZones.slice(0, 5).map((z) => (
+                    <div key={z.id} className="flex justify-between gap-2">
+                      <span>{z.name}</span>
+                      <span className="text-red-300">{Math.round(s.zones[z.id].threat)}%</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {s.reports.length > 0 && (
           <div className="mt-4 space-y-2">

@@ -5,6 +5,7 @@ import {
   assemblyMax,
   cpMax,
   energyUse,
+  intelIncome,
   isBrownout,
   objectives,
   production,
@@ -72,6 +73,7 @@ export function Hud({
   const p = production(s);
   const use = energyUse(s);
   const brown = isBrownout(s);
+  const intel = intelIncome(s);
   const objs = objectives(s);
   const act = ACTS[Math.min(s.act, 5) - 1];
   const threatTone =
@@ -100,6 +102,7 @@ export function Hud({
           <Res icon="⚙️" label="Лом" value={s.scrap} sub={`+${p.scrap}`} tone="text-zinc-200" />
           <Res icon="🧬" label="Наука" value={s.science} sub={`+${p.science}`} tone="text-emerald-300" />
           <Res icon="💠" label="Хаос" value={s.chaos} sub={`+${p.chaos}`} tone="text-fuchsia-300" />
+          <Res icon="🕵️" label="Разведка" value={s.intel} sub={`+${intel}`} tone="text-sky-300" />
           <Res
             icon="⚡"
             label="Энергия"
@@ -109,11 +112,11 @@ export function Hud({
           />
           <Res
             icon="💎"
-            label="Изумруды"
+            label="Emerald"
             value={`${s.emeralds}/${EMERALDS_TOTAL}`}
             tone="text-emerald-200"
           />
-          <Res icon="🛰" label="Дэт Эгг" value={`${s.deathEgg}%`} tone="text-red-300" />
+          <Res icon="🛰" label="Death Egg" value={`${s.deathEgg}%`} tone="text-red-300" />
         </div>
 
         <div className="flex items-center gap-2 px-3">
@@ -125,6 +128,11 @@ export function Hud({
               </span>
             </div>
             <Bar value={s.globalThreat} max={100} color={threatTone} height="h-2.5" />
+            {!!s.threatLog.length && (
+              <div className="truncate font-mono2 text-[8px] text-zinc-500" title={s.threatLog.map((x) => `${x.label}: ${x.delta > 0 ? "+" : ""}${x.delta}`).join(" · ")}>
+                {s.threatLog.slice(0, 2).map((x) => `${x.delta > 0 ? "+" : ""}${x.delta} ${x.label}`).join(" · ")}
+              </div>
+            )}
           </div>
           <Btn size="sm" variant="ghost" onClick={() => setShowObj((v) => !v)}>
             🎯 ЦЕЛИ
@@ -153,7 +161,7 @@ export function Hud({
         ))}
         <div className="ml-auto hidden items-center gap-2 pr-1 font-mono2 text-[10px] text-zinc-500 sm:flex">
           {brown && <span className="text-red-400">⚠ ЭНЕРГОДЕФИЦИТ</span>}
-          {s.zones[HQ_ID] && <span>ШТАБ: ДЭТ ЭГГ · ОРБИТА</span>}
+          {s.zones[HQ_ID] && <span>ШТАБ: DEATH EGG · ОРБИТА</span>}
         </div>
       </div>
 
