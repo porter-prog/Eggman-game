@@ -105,6 +105,9 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
             const perBuild = Math.max(0.25, u.build * (1 - line));
             const maxByAssembly = Math.floor(assemblyLeft(s) / perBuild);
             const maxAffordable = Math.max(0, Math.min(100000, maxByRings, maxByScrap, maxByChaos, maxByAssembly));
+            const energyCost = Math.ceil((u.upkeep * n) / 25);
+            const energyAfter = energyUse(s) + energyCost;
+            const energyWarn = energyAfter > p.energy;
             const cost = {
               rings: c.rings * n,
               scrap: c.scrap * n,
@@ -142,6 +145,8 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
                   {!!c.scrap && <Chip>⚙️ {c.scrap}</Chip>}
                   {!!c.chaos && <Chip tone="violet">💠 {c.chaos}</Chip>}
                   <Chip tone="yellow">🔧 заказ {cost.build}</Chip>
+                  <Chip tone={energyWarn ? "red" : "cyan"}>⚡ +{energyCost} → {p.energy}/{energyAfter}</Chip>
+                  {energyWarn && <Chip tone="red">brownout risk</Chip>}
                   {line > 0 && <Chip tone="green">🏭 линия −{Math.round(line * 100)}%</Chip>}
                   {!!u.antiHero && <Chip tone="red">🎯 анти-герой +{u.antiHero}</Chip>}
                   {!!u.antiFort && <Chip tone="cyan">🧱 прорыв {Math.round(u.antiFort * 100)}%</Chip>}
