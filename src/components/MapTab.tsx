@@ -10,7 +10,11 @@ import {
   ZONE_MAP,
 } from "../game/data";
 import {
+  assaultWinLossFraction,
   canReach,
+  eggmanLocationName,
+  eggmanPower,
+  eggmanReady,
   forceAtk,
   forceAntiFort,
   fortMult,
@@ -18,8 +22,10 @@ import {
   hasStruct,
   mods,
   terrainMult,
+  unitCost,
   vetName,
   zoneDef,
+  zoneSlots,
   zoneLocked,
 } from "../game/engine";
 import type { GameState } from "../game/types";
@@ -33,14 +39,28 @@ const ZONE_ICON: Record<string, string> = {
   aquatic: "🌊",
   mystic: "🗿",
   chemical: "🧪",
+  railcanyon: "🛤",
   casino: "🎰",
   icecap: "🏔",
   lavareef: "🌋",
   hidden: "🛕",
+  pumpkin: "🎃",
   sky: "☁️",
   angel: "🏝",
   city: "🏙",
+  grandmetro: "🌐",
   ark: "🚀",
+  springyard: "🌆",
+  labyrinth: "🧩",
+  starlight: "🌃",
+  oilocean: "🛢",
+  metropolis: "🏭",
+  studiopolis: "📺",
+  hydrocity: "💧",
+  sandopolis: "🏜",
+  flyingbattery: "🛩",
+  lostworld: "🌐",
+  eggfleet: "🚢",
   deathegg: "🛰",
 };
 
@@ -58,10 +78,10 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
   const garrisonCount = Object.values(zs?.garrison ?? {}).reduce((x, y) => x + y, 0);
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto p-3 lg:flex-row lg:overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-3 lg:flex-row lg:overflow-hidden">
       {/* ------------------------------------------------------------- map */}
-      <div className="relative flex-1 border border-zinc-700/70 bg-black/40">
-        <div className="relative aspect-[16/10] w-full">
+      <div className="relative min-h-[460px] flex-1 overflow-hidden border border-zinc-700/70 bg-black/40 lg:min-h-0">
+        <div className="relative h-full min-h-[460px] w-full overflow-hidden lg:min-h-0">
           <MapBackdrop />
           <div className="scanlines pointer-events-none absolute inset-0" />
 
@@ -110,7 +130,10 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
               <button
                 key={z.id}
                 onClick={() => setSel(z.id)}
-                style={{ left: `${z.x}%`, top: `${z.y}%` }}
+                style={{
+                  left: `clamp(56px, ${z.x}%, calc(100% - 76px))`,
+                  top: `clamp(42px, ${z.y}%, calc(100% - 58px))`,
+                }}
                 className={cx(
                   "group absolute -translate-x-1/2 -translate-y-1/2 transition-transform hover:z-20 hover:scale-110",
                   sel === z.id && "z-20 scale-110",
@@ -173,7 +196,7 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
                     </span>
                   )}
                 </div>
-                <div className="mt-1 whitespace-nowrap text-center font-display text-[8.5px] tracking-widest text-zinc-300">
+                <div className="pointer-events-none absolute left-1/2 top-full mt-1 w-28 -translate-x-1/2 text-center font-display text-[8px] leading-tight tracking-wider text-zinc-300 sm:text-[8.5px]">
                   {z.name}
                 </div>
               </button>
@@ -219,8 +242,20 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
             {!!zone.yields.chaos && <Chip tone="violet">💠 +{zone.yields.chaos}</Chip>}
             {!!zone.energy && <Chip tone="cyan">⚡ +{zone.energy}</Chip>}
             {zone.emerald && !zs.emeraldTaken && <Chip tone="violet">💎 ИЗУМРУД</Chip>}
-            <Chip>📂 {zone.slots} слот.</Chip>
+            <Chip>📂 {zoneSlots(s, sel)} слот.</Chip>
           </div>
+
+          {s.eggman?.zoneId === sel && (
+            <div className="mt-2 flex items-center gap-2 border border-red-700/70 bg-red-950/30 p-2">
+              <Portrait id="eggman" size={38} />
+              <div className="min-w-0 flex-1">
+                <div className="font-display text-[11px] text-red-200">DR. EGGMAN ЛИЧНО В СЕКТОРЕ</div>
+                <div className="font-mono2 text-[10px] text-zinc-400">
+                  супер-сила {eggmanPower(s)} · Egg Mobile {s.eggman.integrity}% · cooldown {s.eggman.cooldown}
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="mt-2 flex flex-wrap items-center gap-1 border border-zinc-800 bg-black/40 p-1.5">
             <span className="font-mono2 text-[9px] tracking-widest text-zinc-500">
@@ -318,6 +353,14 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
                     >
                       📺 ИНФОКАМПАНИЯ
                     </Btn>
+                    <Btn
+                      variant={s.eggman?.zoneId === sel ? "gold" : "ghost"}
+                      size="sm"
+                      disabled={s.cp < 1 || !eggmanReady(s) || s.eggman?.zoneId === sel}
+                      onClick={() => a.deployEggman(sel)}
+                    >
+                      🥚 EGGMAN В СЕКТОР ⌘1
+                    </Btn>
                   </div>
                   <StructBuilder s={s} zoneId={sel} a={a} />
                 </>
@@ -372,6 +415,14 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
                     >
                       💣 ДИВЕРСИЯ
                     </Btn>
+                    <Btn
+                      variant="gold"
+                      size="sm"
+                      disabled={s.cp < 1 || !reachable || !eggmanReady(s) || s.rings < 350 || s.chaos < 1 || s.intel < 1}
+                      onClick={() => a.eggmanStrike(sel)}
+                    >
+                      🥚 ЛИЧНЫЙ УДАР EGGMAN
+                    </Btn>
                   </div>
                 </>
               )}
@@ -380,6 +431,15 @@ export function MapTab({ s, a }: { s: GameState; a: GameActions }) {
         </Panel>
 
         <Panel title="ОПЕРАТИВНАЯ СВОДКА" icon="📈">
+          <div className="mb-2 flex items-center gap-2 border border-red-900/60 bg-red-950/20 p-2">
+            <Portrait id="eggman" size={36} />
+            <div className="min-w-0 flex-1 font-mono2 text-[10px] text-zinc-400">
+              <div className="font-display text-[11px] text-red-200">DR. EGGMAN · СУПЕР-ЮНИТ ИМПЕРИИ</div>
+              <div>
+                позиция: {eggmanLocationName(s)} · сила {eggmanPower(s)} · корпус {s.eggman?.integrity ?? 100}% · cooldown {s.eggman?.cooldown ?? 0}
+              </div>
+            </div>
+          </div>
           <div className="grid grid-cols-3 gap-2 font-mono2 text-[11px]">
             <Box label="СЕКТОРА" value={`${ZONES.filter((z) => z.id !== HQ_ID && s.zones[z.id].owner === "eggman").length}/${ZONES.length - 1}`} tone="text-red-300" />
             <Box label="РЕЗЕРВ" value={Object.values(s.reserve).reduce((x, y) => x + y, 0)} tone="text-yellow-300" />
@@ -452,9 +512,8 @@ function Box({ label, value, tone }: { label: string; value: string | number; to
 function StructBuilder({ s, zoneId, a }: { s: GameState; zoneId: string; a: GameActions }) {
   const [open, setOpen] = useState(false);
   const zs = s.zones[zoneId];
-  const zone = ZONE_MAP[zoneId];
   const used = zs.structures.reduce((acc, id) => acc + (STRUCT_MAP[id]?.slots ?? 1), 0);
-  const free = zone.slots - used;
+  const free = zoneSlots(s, zoneId) - used;
 
   return (
     <div className="border border-zinc-700 bg-black/40 p-2">
@@ -462,7 +521,7 @@ function StructBuilder({ s, zoneId, a }: { s: GameState; zoneId: string; a: Game
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between font-mono2 text-[10px] tracking-widest text-zinc-400 hover:text-white"
       >
-        <span>ИНФРАСТРУКТУРА · СВОБОДНЫХ СЛОТОВ: {free}</span>
+        <span>ИНФРАСТРУКТУРА · ЗАНЯТО {used}/{zoneSlots(s, zoneId)} · СВОБОДНО: {free}</span>
         <span>{open ? "▲" : "▼"}</span>
       </button>
       {zs.structures.length > 0 && (
@@ -483,10 +542,9 @@ function StructBuilder({ s, zoneId, a }: { s: GameState; zoneId: string; a: Game
         <div className="mt-2 max-h-72 space-y-1.5 overflow-y-auto pr-1">
           {STRUCTS.map((st) => {
             const techOk = !st.tech || s.researched.includes(st.tech);
-            const dup = zs.structures.includes(st.id);
             const enough = s.rings >= st.rings && s.scrap >= st.scrap;
             const room = free >= st.slots;
-            const disabled = !techOk || dup || !enough || !room;
+            const disabled = !techOk || !enough || !room;
             return (
               <div key={st.id} className={cx("border border-zinc-800 bg-zinc-900/60 p-2", disabled && "opacity-50")}>
                 <div className="flex items-center justify-between gap-2">
@@ -499,13 +557,17 @@ function StructBuilder({ s, zoneId, a }: { s: GameState; zoneId: string; a: Game
                     disabled={disabled}
                     onClick={() => a.buildStruct(zoneId, st.id)}
                   >
-                    🟡{st.rings} ⚙️{st.scrap}
+                    {st.rings > 0 ? `🟡${st.rings} ` : ""}⚙️{st.scrap}
                   </Btn>
                 </div>
                 <div className="mt-0.5 font-mono2 text-[10px] leading-snug text-zinc-500">
                   {st.desc}
                   {!techOk && " · технология не изучена"}
-                  {dup && " · уже построен здесь"}
+                  {!!st.assembly && ` · сборка +${st.assembly}`}
+                  {!!st.intel && ` · разведка +${st.intel}`}
+                  {!!st.energy && ` · энергия ${st.energy > 0 ? "+" : ""}${st.energy}`}
+                  {!!st.lineRole && ` · линия: ${st.lineRole}`}
+                  {!!st.lineUnit && ` · линия: ${st.lineUnit}`}
                   {!room && " · нет слотов"}
                 </div>
               </div>
@@ -544,20 +606,39 @@ export function ForcePicker({
   const rawDef = mode === "assault" ? zoneDef(s, zoneId) : garrisonDef(s, zoneId);
   const def = mode === "assault" ? rawDef * (1 - antiFort) : rawDef;
   const ratio = atk / Math.max(1, def);
+  const total = Object.values(force).reduce((x, y) => x + y, 0);
+  const winLossFrac = mode === "assault" ? assaultWinLossFraction(atk, Math.max(1, def)) : 0;
+  const forecastLossFrac = mode === "assault"
+    ? ratio < 1.28
+      ? Math.max(0.45, winLossFrac)
+      : winLossFrac
+    : 0;
+  const expectedLost = total * forecastLossFrac;
+  const replacement = Object.entries(force).reduce(
+    (acc, [id, n]) => {
+      const c = unitCost(s, id);
+      acc.rings += c.rings * n * forecastLossFrac;
+      acc.scrap += c.scrap * n * forecastLossFrac;
+      acc.chaos += c.chaos * n * forecastLossFrac;
+      return acc;
+    },
+    { rings: 0, scrap: 0, chaos: 0 },
+  );
   const forecast =
-    ratio > 1.4
-      ? { t: "ПРЕВОСХОДСТВО ПОДАВЛЯЮЩЕЕ", c: "text-emerald-300" }
-      : ratio > 1.1
-        ? { t: "ПРЕИМУЩЕСТВО НА ВАШЕЙ СТОРОНЕ", c: "text-lime-300" }
-        : ratio > 0.88
-          ? { t: "ПАРИТЕТ · ИСХОД НЕПРЕДСКАЗУЕМ", c: "text-yellow-300" }
-          : { t: "ПОТЕРИ БУДУТ НЕОПРАВДАННЫМИ", c: "text-red-400" };
+    ratio < 1
+      ? { t: "ПРОВАЛ ВЕРОЯТЕН · НЕ НАЧИНАТЬ БЕЗ ОПЕРАЦИЙ", c: "text-red-400" }
+      : ratio < 1.28
+        ? { t: "РИСКОВАННО · ПОБЕДА НЕ ГАРАНТИРОВАНА", c: "text-yellow-300" }
+        : winLossFrac > 0.4
+          ? { t: "ЗАХВАТ ВЕРОЯТЕН, НО ПОТЕРИ ТЯЖЁЛЫЕ", c: "text-orange-300" }
+          : winLossFrac > 0.32
+            ? { t: "ПРЕВОСХОДСТВО ЕСТЬ, ПОТЕРИ СРЕДНИЕ", c: "text-yellow-300" }
+            : { t: "ЧИСТЫЙ ПРОРЫВ · ПОТЕРИ НИЗКИЕ", c: "text-emerald-300" };
 
   const setCount = (id: string, n: number) => {
     const max = s.reserve[id] ?? 0;
     setForce((f) => ({ ...f, [id]: Math.max(0, Math.min(max, n)) }));
   };
-  const total = Object.values(force).reduce((x, y) => x + y, 0);
 
   return (
     <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/85 p-4">
@@ -642,6 +723,20 @@ export function ForcePicker({
                 />
               </div>
               <div className={cx("mt-1 font-display text-[11px]", forecast.c)}>{forecast.t}</div>
+              <div className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5 border-t border-zinc-800 pt-1 font-mono2 text-[10px]">
+                <span className="text-zinc-500">ОЖИДАЕМЫЕ ПОТЕРИ</span>
+                <span className={forecastLossFrac > 0.4 ? "text-orange-300" : forecastLossFrac > 0.32 ? "text-yellow-300" : "text-emerald-300"}>
+                  {Math.round(forecastLossFrac * 100)}% · ≈{expectedLost.toFixed(1)} ед.
+                </span>
+                <span className="text-zinc-500">РИСК ЗАМЕНЫ</span>
+                <span className="text-zinc-300">
+                  🟡{Math.round(replacement.rings)} ⚙️{Math.round(replacement.scrap)}
+                  {replacement.chaos > 0 ? ` 💠${Math.round(replacement.chaos)}` : ""}
+                </span>
+              </div>
+              <div className="mt-1 font-mono2 text-[9px] leading-snug text-zinc-500">
+                Зелёный прогноз теперь означает не только победу, но и приемлемую цену. Жёлтый — сектор можно взять, но техника сгорит.
+              </div>
             </>
           )}
         </div>

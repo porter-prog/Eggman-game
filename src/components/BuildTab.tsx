@@ -7,7 +7,10 @@ import {
   energyUse,
   isBrownout,
   production,
+  unitBuildNeed,
   unitCost,
+  unitLineBonus,
+  zoneSlots,
 } from "../game/engine";
 import type { GameState, UnitRole } from "../game/types";
 import type { GameActions } from "./actions";
@@ -19,6 +22,8 @@ const FILTERS: { id: UnitRole | "all"; label: string }[] = [
   { id: "air", label: "АВИАЦИЯ" },
   { id: "water", label: "АМФИБИИ" },
   { id: "heavy", label: "ТЯЖЁЛЫЕ" },
+  { id: "artillery", label: "АРТИЛЛЕРИЯ" },
+  { id: "recon", label: "РАЗВЕДКА" },
   { id: "elite", label: "ЭЛИТА" },
 ];
 
@@ -83,16 +88,28 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
           </div>
         }
       >
+        <p className="mb-2 font-mono2 text-[10px] leading-snug text-zinc-500">
+          V3.1: сырьевые Badnik-модели можно собирать без колец. Кольца остаются для логистики,
+          политики и элитных систем; массовая армия теперь упирается в лом, сборку и энергию.
+        </p>
         <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
           {list.map((u) => {
             const locked = !!u.tech && !s.researched.includes(u.tech);
             const c = unitCost(s, u.id);
             const n = counts[u.id] ?? 1;
+            const line = unitLineBonus(s, u.id);
+            const buildNeed = unitBuildNeed(s, u.id, n);
+            const maxByRings = c.rings > 0 ? Math.floor(s.rings / c.rings) : 100000;
+            const maxByScrap = c.scrap > 0 ? Math.floor(s.scrap / c.scrap) : 100000;
+            const maxByChaos = c.chaos > 0 ? Math.floor(s.chaos / c.chaos) : 100000;
+            const perBuild = Math.max(0.25, u.build * (1 - line));
+            const maxByAssembly = Math.floor(assemblyLeft(s) / perBuild);
+            const maxAffordable = Math.max(0, Math.min(100000, maxByRings, maxByScrap, maxByChaos, maxByAssembly));
             const cost = {
               rings: c.rings * n,
               scrap: c.scrap * n,
               chaos: c.chaos * n,
-              build: u.build * n,
+              build: buildNeed,
             };
             const can =
               !locked &&
@@ -114,7 +131,6 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
                     <div className="font-display text-[12px] tracking-wider text-zinc-100">
                       {u.name}
                     </div>
-                    <div className="font-mono2 text-[9px] text-zinc-600">{u.en}</div>
                     <div className="font-mono2 text-[10px] text-zinc-500">
                       {ROLE_INFO[u.role]?.icon} {u.tag} · ⚔{u.atk} 🛡{u.def} ⚡{u.upkeep} 🔧{u.build}
                     </div>
@@ -122,31 +138,62 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
                 </div>
                 <p className="mt-1 text-[11px] leading-snug text-zinc-400">{u.desc}</p>
                 <div className="mt-1.5 flex flex-wrap gap-1">
-                  <Chip tone="yellow">🟡 {c.rings}</Chip>
+                  {c.rings > 0 ? <Chip tone="yellow">🟡 {c.rings}</Chip> : <Chip tone="cyan">без колец</Chip>}
                   {!!c.scrap && <Chip>⚙️ {c.scrap}</Chip>}
                   {!!c.chaos && <Chip tone="violet">💠 {c.chaos}</Chip>}
+                  <Chip tone="yellow">🔧 заказ {cost.build}</Chip>
+                  {line > 0 && <Chip tone="green">🏭 линия −{Math.round(line * 100)}%</Chip>}
                   {!!u.antiHero && <Chip tone="red">🎯 анти-герой +{u.antiHero}</Chip>}
                   {!!u.antiFort && <Chip tone="cyan">🧱 прорыв {Math.round(u.antiFort * 100)}%</Chip>}
                   {locked && <Chip tone="red">🔒 нужна технология</Chip>}
                 </div>
                 {!locked && (
-                  <div className="mt-2 flex items-center gap-1">
-                    <Btn size="xs" variant="ghost" onClick={() => setCounts((x) => ({ ...x, [u.id]: Math.max(1, n - 1) }))}>
-                      −
-                    </Btn>
-                    <span className="w-7 text-center font-display text-sm text-eggyellow">{n}</span>
-                    <Btn size="xs" variant="ghost" onClick={() => setCounts((x) => ({ ...x, [u.id]: Math.min(20, n + 1) }))}>
-                      +
-                    </Btn>
-                    <Btn
-                      size="sm"
-                      variant={can ? "primary" : "ghost"}
-                      disabled={!can}
-                      className="ml-auto"
-                      onClick={() => a.buildUnits(u.id, n)}
-                    >
-                      В ПРОИЗВОДСТВО
-                    </Btn>
+                  <div className="mt-2 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Btn size="xs" variant="ghost" onClick={() => setCounts((x) => ({ ...x, [u.id]: Math.max(1, n - 1) }))}>
+                        −1
+                      </Btn>
+                      <Btn size="xs" variant="ghost" onClick={() => setCounts((x) => ({ ...x, [u.id]: Math.max(1, n - 10) }))}>
+                        −10
+                      </Btn>
+                      <input
+                        type="number"
+                        min={1}
+                        max={100000}
+                        value={n}
+                        onChange={(e) => {
+                          const v = Math.floor(Number(e.target.value));
+                          setCounts((x) => ({ ...x, [u.id]: Number.isFinite(v) ? Math.max(1, Math.min(100000, v)) : 1 }));
+                        }}
+                        className="w-20 border border-zinc-700 bg-black px-1 py-0.5 text-center font-display text-sm text-eggyellow outline-none focus:border-eggyellow"
+                      />
+                      <Btn size="xs" variant="ghost" onClick={() => setCounts((x) => ({ ...x, [u.id]: Math.min(100000, n + 1) }))}>
+                        +1
+                      </Btn>
+                      <Btn size="xs" variant="ghost" onClick={() => setCounts((x) => ({ ...x, [u.id]: Math.min(100000, n + 10) }))}>
+                        +10
+                      </Btn>
+                      <Btn size="xs" variant="ghost" onClick={() => setCounts((x) => ({ ...x, [u.id]: Math.min(100000, n + 100) }))}>
+                        +100
+                      </Btn>
+                      <Btn size="xs" variant="ghost" onClick={() => setCounts((x) => ({ ...x, [u.id]: Math.max(1, maxAffordable) }))}>
+                        MAX {maxAffordable}
+                      </Btn>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono2 text-[10px] text-zinc-500">
+                        точный заказ: ×{n} · можно сейчас: {maxAffordable}
+                      </span>
+                      <Btn
+                        size="sm"
+                        variant={can ? "primary" : "ghost"}
+                        disabled={!can}
+                        className="ml-auto"
+                        onClick={() => a.buildUnits(u.id, n)}
+                      >
+                        В ПРОИЗВОДСТВО
+                      </Btn>
+                    </div>
                   </div>
                 )}
               </div>
@@ -158,7 +205,7 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
         <Panel title="ПЕРЕПЛАВКА РЕЗЕРВА" icon="♻️">
           <p className="mb-2 font-mono2 text-[10px] text-zinc-500">
-            Возврат ~35% стоимости ломом. Командных очков не требует.
+            Возврат ~35% материальной стоимости ломом. Командных очков не требует.
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
             {Object.entries(s.reserve)
@@ -212,7 +259,7 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
                       {ZONE_MAP[zoneId]?.name ?? zoneId}
                     </span>
                     <span className="font-mono2 text-[9px] text-zinc-500">
-                      {z.structures.length}/{ZONE_MAP[zoneId]?.slots ?? 0} слот.
+                      {z.structures.reduce((acc, id) => acc + (STRUCT_MAP[id]?.slots ?? 1), 0)}/{zoneSlots(s, zoneId)} слот.
                       {!z.supplied && <span className="ml-1 text-orange-400">⛓</span>}
                     </span>
                   </div>

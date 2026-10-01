@@ -9,6 +9,8 @@ export interface GameActions {
   recall(zoneId: string): void;
   recycle(force: Record<string, number>): void;
   runOp(opId: string, zoneId?: string): void;
+  deployEggman(zoneId: string): void;
+  eggmanStrike(zoneId: string): void;
   fundDeathEgg(): void;
   launch(): void;
   endTurn(): void;
