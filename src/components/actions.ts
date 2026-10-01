@@ -3,6 +3,7 @@ export interface GameActions {
   buildStruct(zoneId: string, structId: string): void;
   buildStructMany(zoneId: string, structId: string, count: number): void;
   demolish(zoneId: string, idx: number): void;
+  demolishStructType(zoneId: string, structId: string, count: number): void;
   chooseDoctrine(id: string): void;
   setResearch(techId: string | null): void;
   assault(zoneId: string, force: Record<string, number>): void;

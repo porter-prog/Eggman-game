@@ -716,6 +716,33 @@ export function demolish(state: GameState, zoneId: string, idx: number): Result 
   log(s, `${st?.name} демонтирован в ${ZONE_MAP[zoneId].name}.`, "info");
   return { state: s, ok: true };
 }
+export function demolishStructType(
+  state: GameState,
+  zoneId: string,
+  structId: string,
+  count: number,
+): Result {
+  const s = clone(state);
+  const zs = s.zones[zoneId];
+  const st = STRUCT_MAP[structId];
+  count = Math.floor(count);
+  if (!zs || !st || count <= 0) return err(state, "Объект не найден");
+  if (zs.owner !== "eggman") return err(state, "Сектор не под контролем империи");
+  let removed = 0;
+  let gained = 0;
+  for (let i = zs.structures.length - 1; i >= 0 && removed < count; i--) {
+    if (zs.structures[i] !== structId) continue;
+    zs.structures.splice(i, 1);
+    gained += Math.round((st.scrap ?? 0) * 0.5);
+    removed += 1;
+  }
+  if (removed <= 0) return err(state, "Объект не найден");
+  s.scrap += gained;
+  refreshSupply(s);
+  log(s, `${st.name} демонтирован ×${removed} в ${ZONE_MAP[zoneId].name}. Возвращено ⚙️${gained}.`, "info");
+  return { state: s, ok: true };
+}
+
 
 export function setResearch(state: GameState, techId: string | null): Result {
   const s = clone(state);

@@ -514,6 +514,12 @@ function StructBuilder({ s, zoneId, a }: { s: GameState; zoneId: string; a: Game
   const zs = s.zones[zoneId];
   const used = zs.structures.reduce((acc, id) => acc + (STRUCT_MAP[id]?.slots ?? 1), 0);
   const free = zoneSlots(s, zoneId) - used;
+  const structCounts = Object.entries(
+    zs.structures.reduce<Record<string, number>>((acc, id) => {
+      acc[id] = (acc[id] ?? 0) + 1;
+      return acc;
+    }, {}),
+  ).sort((a, b) => (STRUCT_MAP[a[0]]?.name ?? a[0]).localeCompare(STRUCT_MAP[b[0]]?.name ?? b[0]));
 
   return (
     <div className="border border-zinc-700 bg-black/40 p-2">
@@ -524,18 +530,27 @@ function StructBuilder({ s, zoneId, a }: { s: GameState; zoneId: string; a: Game
         <span>ИНФРАСТРУКТУРА · ЗАНЯТО {used}/{zoneSlots(s, zoneId)} · СВОБОДНО: {free}</span>
         <span>{open ? "▲" : "▼"}</span>
       </button>
-      {zs.structures.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1">
-          {zs.structures.map((id, i) => (
-            <button
-              key={i}
-              onClick={() => a.demolish(zoneId, i)}
-              title="Снести объект (вернёт 50% лома)"
-              className="border border-amber-600/60 bg-amber-950/40 px-1.5 py-0.5 font-mono2 text-[10px] text-amber-200 hover:border-red-500 hover:text-red-200"
-            >
-              {STRUCT_MAP[id]?.icon} {STRUCT_MAP[id]?.name} ✕
-            </button>
-          ))}
+      {structCounts.length > 0 && (
+        <div className="mt-2 grid gap-1 sm:grid-cols-2">
+          {structCounts.map(([id, n]) => {
+            const st = STRUCT_MAP[id];
+            return (
+              <div key={id} className="flex items-center gap-1 border border-amber-700/50 bg-amber-950/25 px-1.5 py-1">
+                <span className="min-w-0 flex-1 truncate font-mono2 text-[10px] text-amber-200">
+                  {st?.icon} {st?.name ?? id} ×{n}
+                </span>
+                <Btn size="xs" variant="ghost" onClick={() => a.demolishStructType(zoneId, id, 1)}>
+                  −1
+                </Btn>
+                <Btn size="xs" variant="ghost" disabled={n < 5} onClick={() => a.demolishStructType(zoneId, id, 5)}>
+                  −5
+                </Btn>
+                <Btn size="xs" variant="ghost" onClick={() => a.demolishStructType(zoneId, id, n)}>
+                  ALL
+                </Btn>
+              </div>
+            );
+          })}
         </div>
       )}
       {open && (
