@@ -118,21 +118,21 @@ export function IntelTab({ s }: { s: GameState }) {
                       <span className="text-zinc-200">
                         {z.name} · 🤖{g} · {vetName(zs)}
                       </span>
-                      <span className={def < 45 ? "text-red-400" : "text-emerald-300"}>
+                      <span className={def < 600 ? "text-red-400" : def < 1400 ? "text-orange-300" : "text-emerald-300"}>
                         оборона {Math.round(def)}
                       </span>
                     </div>
                     <Bar
-                      value={Math.min(def, 260)}
-                      max={260}
+                      value={Math.min(def, 3200)}
+                      max={3200}
                       height="h-1.5"
                       className="mt-1"
-                      color={def < 45 ? "bg-red-500" : def < 110 ? "bg-orange-400" : "bg-emerald-500"}
+                      color={def < 600 ? "bg-red-500" : def < 1400 ? "bg-orange-400" : "bg-emerald-500"}
                     />
                     <div className="mt-1 flex flex-wrap items-center gap-2 font-mono2 text-[10px] text-zinc-500">
                       <span>недовольство {Math.round(zs.threat)}%</span>
                       {!zs.supplied && <span className="text-orange-400">⛓ вне снабжения</span>}
-                      {def < 45 && <span className="text-red-400">критически слабый гарнизон</span>}
+                      {def < 600 && <span className="text-red-400">критически слабый гарнизон для super-hero рейдов</span>}
                     </div>
                   </div>
                 );

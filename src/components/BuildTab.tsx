@@ -89,8 +89,8 @@ export function BuildTab({ s, a }: { s: GameState; a: GameActions }) {
         }
       >
         <p className="mb-2 font-mono2 text-[10px] leading-snug text-zinc-500">
-          V3.1: сырьевые Badnik-модели можно собирать без колец. Кольца остаются для логистики,
-          политики и элитных систем; массовая армия теперь упирается в лом, сборку и энергию.
+          V3.2+: производство работает в индустриальном масштабе. Стройте сотни и тысячи Badniks,
+          разворачивайте специализированные линии и упирайтесь не в одну валюту, а в лом, сборку, энергию, Intel и Chaos.
         </p>
         <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
           {list.map((u) => {
