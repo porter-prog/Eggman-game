@@ -63,83 +63,157 @@ export function DeathEggArt({
 }
 
 export function MapBackdrop() {
+  const majorLines = Array.from({ length: 11 }, (_, i) => i * 10);
+  const minorLines = Array.from({ length: 21 }, (_, i) => i * 5);
+
   return (
     <svg
-      viewBox="0 0 100 62"
+      viewBox="0 0 100 100"
       preserveAspectRatio="none"
-      className="absolute inset-0 h-full w-full"
+      className="pointer-events-none absolute inset-0 h-full w-full"
     >
       <defs>
         <linearGradient id="ocean" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#0b1a2b" />
-          <stop offset="100%" stopColor="#071018" />
+          <stop offset="0%" stopColor="#071527" />
+          <stop offset="45%" stopColor="#07111f" />
+          <stop offset="100%" stopColor="#030711" />
         </linearGradient>
-        <linearGradient id="land" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#1d3b2a" />
-          <stop offset="100%" stopColor="#12251c" />
+        <radialGradient id="oceanGlow" cx="48%" cy="42%" r="78%">
+          <stop offset="0%" stopColor="#164e63" stopOpacity="0.28" />
+          <stop offset="58%" stopColor="#0f172a" stopOpacity="0.12" />
+          <stop offset="100%" stopColor="#020617" stopOpacity="0.88" />
+        </radialGradient>
+        <linearGradient id="landGreen" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#2f5f35" />
+          <stop offset="45%" stopColor="#184227" />
+          <stop offset="100%" stopColor="#0d2519" />
         </linearGradient>
-        <radialGradient id="glowRed" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#e01b2c" stopOpacity="0.28" />
+        <linearGradient id="landDry" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#7c4a1e" />
+          <stop offset="55%" stopColor="#3f2416" />
+          <stop offset="100%" stopColor="#1c120d" />
+        </linearGradient>
+        <linearGradient id="landUrban" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#334155" />
+          <stop offset="45%" stopColor="#1f2937" />
+          <stop offset="100%" stopColor="#0f172a" />
+        </linearGradient>
+        <linearGradient id="iceShelf" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#e0f2fe" stopOpacity="0.72" />
+          <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.16" />
+        </linearGradient>
+        <radialGradient id="empireWash" cx="42%" cy="54%" r="52%">
+          <stop offset="0%" stopColor="#e01b2c" stopOpacity="0.24" />
           <stop offset="100%" stopColor="#e01b2c" stopOpacity="0" />
         </radialGradient>
+        <filter id="softMapGlow" x="-25%" y="-25%" width="150%" height="150%">
+          <feGaussianBlur stdDeviation="1.5" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
       </defs>
-      <rect x="0" y="0" width="100" height="62" fill="url(#ocean)" />
-      {/* continents */}
-      <path
-        d="M6 30 Q14 22 24 26 Q30 34 26 46 Q18 56 10 48 Q4 40 6 30 Z"
-        fill="url(#land)"
-        opacity="0.85"
-      />
-      <path
-        d="M18 60 Q26 54 34 58 Q42 62 36 62 Z"
-        fill="url(#land)"
-        opacity="0.8"
-      />
-      <path
-        d="M40 12 Q50 6 60 12 Q66 20 58 28 Q46 32 40 24 Q36 18 40 12 Z"
-        fill="url(#land)"
-        opacity="0.8"
-      />
-      <path
-        d="M42 46 Q52 40 62 48 Q70 56 60 60 Q46 60 42 54 Z"
-        fill="url(#land)"
-        opacity="0.85"
-      />
-      <path
-        d="M62 8 Q74 4 84 10 Q92 18 84 26 Q72 30 64 22 Q58 14 62 8 Z"
-        fill="url(#land)"
-        opacity="0.75"
-      />
-      {/* icy cap */}
-      <path d="M56 4 Q66 2 76 6 Q70 10 58 8 Z" fill="#bae6fd" opacity="0.45" />
-      {/* volcano */}
-      <path d="M50 56 L58 46 L66 56 Z" fill="#7f1d1d" opacity="0.85" />
-      <path d="M50 56 L58 46 L66 56 Z" fill="none" stroke="#ef4444" strokeWidth="0.4" />
-      {/* floating island */}
-      <path
-        d="M78 22 Q88 18 94 26 Q88 34 80 30 Q76 26 78 22 Z"
-        fill="#14532d"
-        opacity="0.9"
-      />
-      <path d="M78 22 Q88 18 94 26" fill="none" stroke="#22c55e" strokeWidth="0.4" />
-      {/* city lights */}
-      <g fill="#fde047" opacity="0.5">
-        <rect x="64" y="52" width="0.7" height="0.7" />
-        <rect x="66" y="54" width="0.7" height="0.7" />
-        <rect x="69" y="51" width="0.7" height="0.7" />
-        <rect x="71" y="55" width="0.7" height="0.7" />
+
+      <rect x="0" y="0" width="100" height="100" fill="url(#ocean)" />
+      <rect x="0" y="0" width="100" height="100" fill="url(#oceanGlow)" />
+
+      {/* bathymetry / radar contours */}
+      <g fill="none" stroke="#38bdf8" strokeWidth="0.12" opacity="0.18">
+        <path d="M-4 30 C10 24 21 27 32 22 S54 14 72 20 S96 21 104 14" />
+        <path d="M-6 47 C12 42 26 46 39 40 S61 33 79 40 S95 50 106 45" />
+        <path d="M-8 72 C8 66 24 69 39 64 S68 56 84 65 S99 79 108 72" />
+        <path d="M12 8 C22 17 24 31 18 43 S14 68 24 91" />
+        <path d="M83 4 C74 20 75 36 84 49 S95 74 88 97" />
       </g>
-      {/* empire glow over controlled area */}
-      <circle cx="50" cy="31" r="30" fill="url(#glowRed)" />
-      {/* grid */}
-      <g stroke="#e01b2c" strokeWidth="0.12" opacity="0.22">
-        {Array.from({ length: 21 }, (_, i) => (
-          <line key={`v${i}`} x1={i * 5} y1="0" x2={i * 5} y2="62" />
+
+      {/* landmasses */}
+      <g stroke="#0f172a" strokeWidth="0.42">
+        <path
+          d="M4 41 C6 32 14 26 23 29 C31 33 31 48 25 61 C19 74 8 68 5 56 C3 50 2 46 4 41 Z"
+          fill="url(#landGreen)"
+          opacity="0.92"
+        />
+        <path
+          d="M14 92 C23 84 34 87 42 95 C34 99 22 99 14 92 Z"
+          fill="url(#landGreen)"
+          opacity="0.76"
+        />
+        <path
+          d="M35 19 C42 7 57 9 63 20 C69 32 58 42 45 39 C35 36 30 28 35 19 Z"
+          fill="url(#landDry)"
+          opacity="0.86"
+        />
+        <path
+          d="M39 72 C48 59 61 63 68 76 C73 88 59 96 46 91 C39 88 35 81 39 72 Z"
+          fill="url(#landDry)"
+          opacity="0.86"
+        />
+        <path
+          d="M60 18 C69 8 84 10 91 23 C98 36 87 47 73 43 C62 40 54 29 60 18 Z"
+          fill="url(#landGreen)"
+          opacity="0.84"
+        />
+        <path
+          d="M70 59 C80 51 92 56 98 68 C91 75 77 73 70 66 C66 63 66 62 70 59 Z"
+          fill="#14532d"
+          opacity="0.9"
+        />
+        <path
+          d="M50 43 C59 35 71 39 77 50 C71 58 57 58 49 51 C45 48 45 46 50 43 Z"
+          fill="url(#landUrban)"
+          opacity="0.78"
+        />
+      </g>
+
+      {/* biome overlays */}
+      <g filter="url(#softMapGlow)">
+        <path d="M0 34 C8 29 18 30 27 37" fill="none" stroke="#67e8f9" strokeWidth="0.8" opacity="0.24" />
+        <path d="M22 57 C33 50 42 52 52 61" fill="none" stroke="#d946ef" strokeWidth="0.9" opacity="0.18" />
+        <path d="M38 83 L50 65 L66 88 Z" fill="#7f1d1d" opacity="0.72" />
+        <path d="M38 83 L50 65 L66 88 Z" fill="none" stroke="#ef4444" strokeWidth="0.5" opacity="0.9" />
+        <path d="M55 8 C64 2 75 5 84 13 C75 18 62 16 55 8 Z" fill="url(#iceShelf)" />
+        <path d="M70 58 C81 49 92 55 98 68" fill="none" stroke="#22c55e" strokeWidth="0.65" opacity="0.65" />
+      </g>
+
+      {/* urban lights and industrial traces */}
+      <g opacity="0.58">
+        <g fill="#fde047">
+          <rect x="47" y="56" width="0.6" height="0.6" />
+          <rect x="50" y="58" width="0.55" height="0.55" />
+          <rect x="54" y="55" width="0.65" height="0.65" />
+          <rect x="58" y="60" width="0.55" height="0.55" />
+          <rect x="64" y="77" width="0.7" height="0.7" />
+          <rect x="69" y="80" width="0.7" height="0.7" />
+          <rect x="72" y="76" width="0.7" height="0.7" />
+        </g>
+        <g fill="none" stroke="#f59e0b" strokeWidth="0.22" strokeDasharray="1.2 1.8">
+          <path d="M20 56 C31 47 36 40 43 30" />
+          <path d="M28 82 C35 70 39 55 44 42" />
+          <path d="M58 34 C70 40 79 45 89 53" />
+        </g>
+      </g>
+
+      <circle cx="42" cy="54" r="41" fill="url(#empireWash)" />
+
+      {/* hologrid */}
+      <g stroke="#e01b2c" opacity="0.16">
+        {minorLines.map((v) => (
+          <line key={`mv${v}`} x1={v} y1="0" x2={v} y2="100" strokeWidth="0.08" />
         ))}
-        {Array.from({ length: 14 }, (_, i) => (
-          <line key={`h${i}`} x1="0" y1={i * 5} x2="100" y2={i * 5} />
+        {minorLines.map((v) => (
+          <line key={`mh${v}`} x1="0" y1={v} x2="100" y2={v} strokeWidth="0.08" />
         ))}
       </g>
+      <g stroke="#e01b2c" opacity="0.32">
+        {majorLines.map((v) => (
+          <line key={`v${v}`} x1={v} y1="0" x2={v} y2="100" strokeWidth="0.14" />
+        ))}
+        {majorLines.map((v) => (
+          <line key={`h${v}`} x1="0" y1={v} x2="100" y2={v} strokeWidth="0.14" />
+        ))}
+      </g>
+      <rect x="1" y="1" width="98" height="98" fill="none" stroke="#7f1d1d" strokeWidth="0.3" opacity="0.6" />
     </svg>
   );
 }

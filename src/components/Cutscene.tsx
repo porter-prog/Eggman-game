@@ -128,18 +128,18 @@ export function Cutscene({
 
 function CHARS_NAME(id: string): string {
   const map: Record<string, string> = {
-    eggman: "ДОКТОР ЭГГМАН",
+    eggman: "DR. EGGMAN",
     orbot: "ОРБОТ",
     cubot: "КЬЮБОТ",
-    sonic: "СОНИК",
-    tails: "ТЕЙЛЗ",
-    amy: "ЭМИ РОУЗ",
-    knuckles: "НАКЛЗ",
-    rouge: "РУЖ",
-    shadow: "ШЭДОУ",
-    silver: "СИЛЬВЕР",
-    gunfleet: "ФЛОТ G.U.N.",
-    metal: "МЕТАЛ СОНИК",
+    sonic: "SONIC",
+    tails: "TAILS",
+    amy: "AMY ROSE",
+    knuckles: "KNUCKLES",
+    rouge: "ROUGE",
+    shadow: "SHADOW",
+    silver: "SILVER",
+    gunfleet: "G.U.N. FLEET",
+    metal: "METAL SONIC",
     gun: "КОМАНДОВАНИЕ G.U.N.",
     narrator: "ХРОНИКА МОБИУСА",
   };
