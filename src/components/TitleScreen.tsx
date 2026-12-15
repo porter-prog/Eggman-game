@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DIFFS } from "../game/data";
 import type { Difficulty } from "../game/types";
 import { DeathEggArt, Starfield } from "./Art";
@@ -9,14 +9,17 @@ export function TitleScreen({
   onContinue,
   hasSave,
   onClearSave,
+  onImportSave,
 }: {
   onStart: (d: Difficulty) => void;
   onContinue: () => void;
   hasSave: boolean;
   onClearSave: () => void;
+  onImportSave: (file: File | null) => void;
 }) {
   const [diff, setDiff] = useState<Difficulty>("mad");
   const [briefing, setBriefing] = useState(false);
+  const importRef = useRef<HTMLInputElement | null>(null);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#07080c]">
@@ -43,7 +46,7 @@ export function TitleScreen({
                 MOBIUS // OPERATION: EGGMAN
               </div>
               <h1 className="font-display text-4xl font-black leading-none text-white sm:text-6xl">
-                ЭГГМАН
+                EGGMAN
               </h1>
               <div className="mt-1 font-display text-lg font-bold tracking-[0.32em] text-eggyellow sm:text-2xl">
                 ПРОТОКОЛ «ИМПЕРИЯ»
@@ -52,11 +55,12 @@ export function TitleScreen({
           </div>
 
           <p className="max-w-2xl text-sm leading-relaxed text-zinc-300 sm:text-base">
-            Вы — <span className="text-red-400">Доктор Иво «Эггман» Роботник</span>: гений,
-            инженер и дважды потерявший космическую станцию злодей. Пять актов, один
-            исполинский план: построить бадников, выкачать изумруды Хаоса из зон Мобиуса,
-            достроить <span className="text-eggyellow">Дез Эгг</span> и открыть парк
-            развлечений «ЭГГМАНЛЕНД». Синий ёж будет мешать. Постоянно.
+            Вы — <span className="text-red-400">Dr. Ivo “Eggman” Роботник</span>: инженер,
+            стратег и человек, четырежды терявший орбитальную станцию по уважительным причинам.
+            Пять актов большой кампании: промышленность, снабжение, разведка, Chaos Emeralds и
+            достройка станции <span className="text-eggyellow">«Death Egg»</span>. Против вас —
+            Restoration, G.U.N. и один крайне быстрый оппонент, с которым у вас личные счёты
+            длиной в двадцать лет.
           </p>
 
           <div className="grid gap-3 sm:grid-cols-3">
@@ -97,52 +101,74 @@ export function TitleScreen({
                 Удалить сохранение
               </Btn>
             )}
+            <input
+              ref={importRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(e) => onImportSave(e.target.files?.[0] ?? null)}
+            />
+            <Btn variant="ghost" size="sm" onClick={() => importRef.current?.click()}>
+              Импорт JSON
+            </Btn>
             <Btn variant="ghost" size="sm" onClick={() => setBriefing((b) => !b)}>
               {briefing ? "Скрыть брифинг" : "Как играть?"}
             </Btn>
           </div>
 
           {briefing && (
-            <Panel title="БРИФИНГ ОРБОТА" icon="📋" className="animate-slide max-w-3xl">
-              <ul className="space-y-1.5 text-[12px] leading-relaxed text-zinc-300">
+            <Panel title="БРИФИНГ НАЧАЛЬНИКА ШТАБА" icon="📋" className="animate-slide max-w-3xl">
+              <ul className="grid gap-1.5 text-[12px] leading-relaxed text-zinc-300 sm:grid-cols-2">
                 <li>
-                  <span className="text-eggyellow">ХОД:</span> каждый ход вы получаете доход,
-                  отдаёте приказы (командные очки ⌘), строите бадников (очки сборки 🔧) и
-                  заканчиваете ход.
+                  <span className="text-eggyellow">ХОД.</span> Доход → приказы (командные очки ⌘)
+                  → производство (очки сборки 🔧) → завершение хода и ответные действия
+                  противника.
                 </li>
                 <li>
-                  <span className="text-eggyellow">ЗОНЫ:</span> штурмуйте нейтральные зоны,
-                  укрепляйте свои гарнизонами и стройками. Зоны дают кольца, лом, науку и
-                  энергию.
+                  <span className="text-eggyellow">ФРОНТ И СНАБЖЕНИЕ.</span> Штурмовать можно
+                  только сектор, граничащий с вашей территорией. Сектор, отрезанный от Death Egg, теряет 50% дохода и 25% обороны — спасают Supply Depot.
                 </li>
                 <li>
-                  <span className="text-eggyellow">ГЕРОИ:</span> Соник и компания атакуют
-                  ваши зоны в конце хода. Слабый гарнизон = потеря зоны. Тюремное Яйцо и
-                  Метал Сонник — ваши козыри.
+                  <span className="text-eggyellow">РОДА ВОЙСК.</span> У каждого сектора свой
+                  ландшафт: авиация сильнее в небе, амфибии — в воде, тяжёлые — в заводских и
+                  вулканических зонах (+25%).
                 </li>
                 <li>
-                  <span className="text-eggyellow">НЕДОВОЛЬСТВО:</span> в захваченных зонах
-                  растёт угроза. На 100% — восстание, зона потеряна. Пропаганда и барраки
-                  снижают недовольство.
+                  <span className="text-eggyellow">ОПЫТ.</span> Гарнизон, отбивший рейд,
+                  получает звание: до +30% обороны. Badnik Academy ускоряет рост вдвое.
                 </li>
                 <li>
-                  <span className="text-eggyellow">ЭНЕРГИЯ:</span> бадники жрут энергию.
-                  Дефицит = −35% к бою и потеря техники. Стройте реакторы.
+                  <span className="text-eggyellow">ПРОТИВНИК.</span> Герои усиливаются каждый
+                  ход и копят личные счёты. Egg Prison, Shadow Android и Metal Sonic — ваш
+                  ответ.
                 </li>
                 <li>
-                  <span className="text-eggyellow">ГЛОБАЛЬНАЯ УГРОЗА:</span> если дойдёт до
-                  100%, герои возьмут Дез Эгг штурмом. game over.
+                  <span className="text-eggyellow">НЕДОВОЛЬСТВО.</span> В захваченных секторах
+                  растёт сопротивление. 100% — восстание и потеря сектора. Лечится
+                  инфокампаниями, Badnik Barracks, Broadcast Center и точечной пацификацией.
                 </li>
                 <li>
-                  <span className="text-eggyellow">ПОБЕДА:</span> 7 изумрудов + 100% Дез Эгг
-                  + победа над Супер Сонником в финальной битве.
+                  <span className="text-eggyellow">ЭНЕРГИЯ.</span> Дефицит — это штраф к атаке и
+                  обороне всей армии плюс списание техники при серьёзном дефиците. Egg Battery и Fusion Reactor не роскошь.
+                </li>
+                <li>
+                  <span className="text-eggyellow">ПЛАНЕТАРНАЯ УГРОЗА.</span> 100% в поздней кампании — объединённый
+                  флот штурмует станцию. До финальной эскалации вы получаете кризисное предупреждение. Снижается разведоперациями, пленниками и пропагандой.
+                </li>
+                <li>
+                  <span className="text-eggyellow">ДОКТРИНА.</span> Со второго акта выбирается
+                  курс империи: «Железный кулак», «Новый порядок» или «Чистая наука». Навсегда.
+                </li>
+                <li>
+                  <span className="text-eggyellow">ПОБЕДА.</span> 7 Chaos Emeralds + 100%
+                  готовности Death Egg + победа над Super Sonic в финальном сражении.
                 </li>
               </ul>
             </Panel>
           )}
 
           <div className="mt-auto pt-4 font-mono2 text-[10px] tracking-widest text-zinc-600">
-            ФАНАТСКАЯ СТРАТЕГИЯ · TBS · 5 АКТОВ · АВТОСОХРАНЕНИЕ КАЖДЫЙ ХОД
+            V3 · ФАНАТСКАЯ СТРАТЕГИЯ · TBS · 5 АКТОВ · АВТОСОХРАНЕНИЕ КАЖДЫЙ ХОД
           </div>
         </div>
       </div>

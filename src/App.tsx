@@ -1,17 +1,24 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DIFFS } from "./game/data";
 import {
   applyEventChoice,
   assault as doAssault,
   buildStruct as doBuildStruct,
+  buildStructMany as doBuildStructMany,
   buildUnits as doBuildUnits,
+  chooseDoctrine as doDoctrine,
   clearSave,
   createGame,
+  demolish as doDemolish,
+  demolishStructType as doDemolishStructType,
+  deployEggman as doDeployEggman,
+  eggmanStrike as doEggmanStrike,
   endTurn,
   finishFinalBattle,
   fundDeathEgg as doFund,
   launchDeathEgg,
   loadGame,
+  migrateGame,
   recall as doRecall,
   recycle as doRecycle,
   reinforce as doReinforce,
@@ -45,11 +52,42 @@ export default function App() {
   const [turnReport, setTurnReport] = useState(false);
   const [hasSave, setHasSave] = useState<boolean>(() => !!loadGame());
 
+  const stateRef = useRef<GameState | null>(null);
+  const reportRef = useRef<BattleReport | null>(null);
+  const turnRef = useRef(false);
+  const importRef = useRef<HTMLInputElement | null>(null);
+  stateRef.current = state;
+  reportRef.current = report;
+  turnRef.current = turnReport;
+
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), 2800);
     return () => window.clearTimeout(t);
   }, [toast]);
+
+  /* горячие клавиши: 1..5 — вкладки, Enter/E — завершить ход */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (screen !== "game" || !stateRef.current) return;
+      const st = stateRef.current;
+      if (st.pendingEvent || st.pendingCutscene || st.status !== "play") return;
+      const tabs: TabId[] = ["map", "build", "lab", "ops", "intel"];
+      const idx = ["1", "2", "3", "4", "5"].indexOf(e.key);
+      if (idx >= 0) {
+        setTab(tabs[idx]);
+        return;
+      }
+      if (e.key === "Enter" || e.key.toLowerCase() === "e") {
+        if (!reportRef.current && !turnRef.current) {
+          setState(endTurn(st));
+          setTurnReport(true);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [screen]);
 
   useEffect(() => {
     if (!state) return;
@@ -95,6 +133,45 @@ export default function App() {
     setHasSave(!!loadGame());
   };
 
+
+  const exportSave = () => {
+    if (!state) return;
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `eggman-empire-v3-turn-${state.turn}-${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setToast("Сохранение экспортировано в JSON");
+  };
+
+  const importSave = async (file: File | null) => {
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as GameState;
+      const migrated = migrateGame(parsed);
+      if (!migrated?.zones || !migrated?.heroes || typeof migrated.turn !== "number") {
+        throw new Error("bad save");
+      }
+      setState(migrated);
+      saveGame(migrated);
+      setHasSave(true);
+      setScreen("game");
+      setTab("map");
+      setReport(null);
+      setTurnReport(false);
+      setToast(`Сохранение импортировано: ход ${migrated.turn}`);
+    } catch {
+      setToast("Не удалось импортировать сохранение: неверный JSON");
+    } finally {
+      if (importRef.current) importRef.current.value = "";
+    }
+  };
+
   if (screen === "title" || !state) {
     return (
       <TitleScreen
@@ -105,6 +182,7 @@ export default function App() {
           clearSave();
           setHasSave(false);
         }}
+        onImportSave={(file) => void importSave(file)}
       />
     );
   }
@@ -127,7 +205,7 @@ export default function App() {
         dialogues={state.pendingCutscene.dialogues}
         onDone={() => setState({ ...state, pendingCutscene: null })}
         chapter={
-          isEnding ? (state.ending === "victory" ? "ФИНАЛ: ЭГГМАНЛЕНД" : "ФИНАЛ: ПАДЕНИЕ") : act.title
+          isEnding ? (state.ending === "victory" ? "ФИНАЛ: EGGMANLAND" : "ФИНАЛ: ПАДЕНИЕ") : act.title
         }
         chapterSub={isEnding ? undefined : act.subtitle}
       />
@@ -137,12 +215,18 @@ export default function App() {
   const a: GameActions = {
     buildUnits: (unitId, count) => apply(() => doBuildUnits(state, unitId, count)),
     buildStruct: (zoneId, structId) => apply(() => doBuildStruct(state, zoneId, structId)),
+    buildStructMany: (zoneId, structId, count) => apply(() => doBuildStructMany(state, zoneId, structId, count)),
+    demolish: (zoneId, idx) => apply(() => doDemolish(state, zoneId, idx)),
+    demolishStructType: (zoneId, structId, count) => apply(() => doDemolishStructType(state, zoneId, structId, count)),
+    chooseDoctrine: (id) => apply(() => doDoctrine(state, id)),
     setResearch: (techId) => apply(() => doResearch(state, techId)),
     assault: (zoneId, force) => apply(() => doAssault(state, zoneId, force)),
     reinforce: (zoneId, force) => apply(() => doReinforce(state, zoneId, force)),
     recall: (zoneId) => apply(() => doRecall(state, zoneId)),
     recycle: (force) => apply(() => doRecycle(state, force)),
     runOp: (opId, zoneId) => apply(() => doRunOp(state, opId, zoneId)),
+    deployEggman: (zoneId) => apply(() => doDeployEggman(state, zoneId)),
+    eggmanStrike: (zoneId) => apply(() => doEggmanStrike(state, zoneId)),
     fundDeathEgg: () => apply(() => doFund(state)),
     launch: () => apply(() => launchDeathEgg(state)),
     endTurn: () => {
@@ -203,10 +287,24 @@ export default function App() {
           СЛОЖНОСТЬ: <span className="text-zinc-300">{DIFFS[state.diff].name}</span>
         </span>
         <span className="hidden md:inline">
-          Подсказка: держите в каждой зоне оборону гарнизона выше 40, иначе герои её отобьют.
+          Клавиши: <span className="text-zinc-300">1–5</span> — вкладки ·{" "}
+          <span className="text-zinc-300">ENTER</span> — завершить ход
         </span>
         <div className="ml-auto flex items-center gap-2">
           <span>АВТОСОХРАНЕНИЕ · ХОД {state.turn}</span>
+          <input
+            ref={importRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => void importSave(e.target.files?.[0] ?? null)}
+          />
+          <Btn size="xs" variant="ghost" onClick={exportSave}>
+            ЭКСПОРТ
+          </Btn>
+          <Btn size="xs" variant="ghost" onClick={() => importRef.current?.click()}>
+            ИМПОРТ
+          </Btn>
           <Btn size="xs" variant="ghost" onClick={toMenu}>
             МЕНЮ
           </Btn>

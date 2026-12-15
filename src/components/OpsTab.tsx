@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { HERO_MAP, HQ_ID, ZONES, ZONE_MAP } from "../game/data";
+import { DOCTRINES, HERO_MAP, HQ_ID, ZONES, ZONE_MAP } from "../game/data";
 import { OPS, hasStruct, zoneDef } from "../game/engine";
 import type { GameState } from "../game/types";
 import type { GameActions } from "./actions";
@@ -8,31 +8,37 @@ import { Bar, Btn, Chip, Panel, Portrait, cx } from "./ui";
 export function OpsTab({ s, a }: { s: GameState; a: GameActions }) {
   const [targets, setTargets] = useState<Record<string, string>>({});
 
-  const myZones = ZONES.filter(
-    (z) => z.id !== HQ_ID && s.zones[z.id].owner === "eggman",
-  );
+  const myZones = ZONES.filter((z) => z.id !== HQ_ID && s.zones[z.id].owner === "eggman");
   const enemyZones = ZONES.filter(
     (z) => z.id !== HQ_ID && s.zones[z.id].owner !== "eggman" && z.act <= s.act,
   );
+  const doc = DOCTRINES.find((d) => d.id === s.doctrine);
 
   return (
     <div className="h-full overflow-y-auto p-3">
       <div className="grid gap-3 lg:grid-cols-[1fr_340px]">
         <div className="space-y-3">
           <Panel
-            title="СПЕЦИАЛЬНЫЕ ОПЕРАЦИИ"
+            title="УПРАВЛЕНИЕ СПЕЦИАЛЬНЫХ ОПЕРАЦИЙ"
             icon="🎯"
-            right={<Chip tone="red">⌘ {s.cp} свободно</Chip>}
+            right={<Chip tone="red">⌘ {s.cp} доступно</Chip>}
           >
             <div className="grid gap-2 md:grid-cols-2">
               {OPS.map((op) => {
-                const needZone = op.target === "zone";
+                const needZone = op.target !== "none";
                 const target = targets[op.id];
-                const eligible = op.id === "broadcast" ? myZones : enemyZones;
-                const extraGate =
-                  op.id === "capture" ? hasStruct(s, "prison") : true;
+                const eligible = op.target === "zone" ? myZones : enemyZones;
+                const techOk = !op.tech || s.researched.includes(op.tech);
+                const extraGate = op.id === "capture" ? hasStruct(s, "prison") : true;
                 const can =
-                  s.cp >= op.cp && s.rings >= op.rings && extraGate && (!needZone || !!target);
+                  techOk &&
+                  extraGate &&
+                  s.cp >= op.cp &&
+                  s.rings >= op.rings &&
+                  s.science >= (op.science ?? 0) &&
+                  s.intel >= (op.intel ?? 0) &&
+                  s.chaos >= (op.chaos ?? 0) &&
+                  (!needZone || !!target);
                 return (
                   <div
                     key={op.id}
@@ -48,31 +54,39 @@ export function OpsTab({ s, a }: { s: GameState; a: GameActions }) {
                           {op.name}
                         </div>
                         <div className="font-mono2 text-[10px] text-eggyellow">
-                          🟡{op.rings} · ⌘{op.cp}
+                          🟡{op.rings}{op.science ? ` · 🧬${op.science}` : ""}{op.intel ? ` · 🕵️${op.intel}` : ""}{op.chaos ? ` · 💠${op.chaos}` : ""} · ⌘{op.cp}
                         </div>
                       </div>
                     </div>
                     <p className="mt-1 text-[11px] leading-snug text-zinc-400">{op.desc}</p>
                     <div className="mt-1 font-mono2 text-[10px] text-cyan-300">{op.hint}</div>
-                    {needZone && (
+                    {!techOk && (
+                      <div className="mt-1 font-mono2 text-[10px] text-red-400">
+                        Требуется технология: {op.tech === "intel1" ? "EGG INTELLIGENCE" : op.tech === "eclipse" ? "ECLIPSE PROTOCOL" : "POWERED ARMOR"}
+                      </div>
+                    )}
+                    {op.id === "capture" && !extraGate && (
+                      <div className="mt-1 font-mono2 text-[10px] text-red-400">
+                        Требуется объект: EGG PRISON
+                      </div>
+                    )}
+                    {needZone && techOk && (
                       <select
                         value={target ?? ""}
                         onChange={(e) => setTargets((t) => ({ ...t, [op.id]: e.target.value }))}
                         className="mt-2 w-full border border-zinc-700 bg-black px-2 py-1 font-mono2 text-[11px] text-zinc-200 outline-none focus:border-eggyellow"
                       >
-                        <option value="">— выберите зону —</option>
+                        <option value="">— выберите сектор —</option>
                         {eligible.map((z) => (
                           <option key={z.id} value={z.id}>
                             {z.name}
-                            {op.id === "sabotage" ? ` (оборона ${Math.round(zoneDef(s, z.id))})` : ""}
+                            {op.target === "enemyZone" ? ` · оборона ${Math.round(zoneDef(s, z.id))}` : ""}
+                            {op.target === "zone"
+                              ? ` · недовольство ${Math.round(s.zones[z.id].threat)}%`
+                              : ""}
                           </option>
                         ))}
                       </select>
-                    )}
-                    {op.id === "capture" && !extraGate && (
-                      <div className="mt-1 font-mono2 text-[10px] text-red-400">
-                        Нужен объект: ТЮРЕМНОЕ ЯЙЦО
-                      </div>
                     )}
                     <Btn
                       size="sm"
@@ -89,21 +103,22 @@ export function OpsTab({ s, a }: { s: GameState; a: GameActions }) {
             </div>
           </Panel>
 
-          <Panel title="ВОЕННЫЙ СОВЕТ ОРБОТА" icon="🤖">
+          <Panel title="АНАЛИТИЧЕСКАЯ ЗАПИСКА ОРБОТА" icon="🤖">
             <div className="flex items-start gap-3">
-              <Portrait id="orbot" size={64} className="border border-zinc-700" />
-              <div className="text-[12px] leading-relaxed text-zinc-300">
-                «Доктор, рекомендации по текущей обстановке: удерживайте в каждой зоне гарнизон
-                с обороной выше 40, иначе Соник будет гулять по нашим складам как по парку.
-                Не забывайте про энергию — дефицит бьёт по всем войскам сразу. И, пожалуйста,
-                перестаньте ставить своё лицо на всех бадников: это увеличивает себестоимость.»
+              <Portrait id="orbot" size={60} className="border border-zinc-700" />
+              <div className="space-y-1 text-[12px] leading-relaxed text-zinc-300">
+                <p>{advice(s)}</p>
+                <p className="text-zinc-500">
+                  Напоминание: операции расходуют командные очки, которых всегда меньше, чем
+                  амбиций.
+                </p>
               </div>
             </div>
           </Panel>
         </div>
 
         <div className="space-y-3">
-          <Panel title="УГРОЗА ИМПЕРИИ" icon="🔥">
+          <Panel title="ПЛАНЕТАРНАЯ УГРОЗА" icon="🔥">
             <Bar
               value={s.globalThreat}
               max={100}
@@ -112,17 +127,25 @@ export function OpsTab({ s, a }: { s: GameState; a: GameActions }) {
               label={`${Math.round(s.globalThreat)}%`}
             />
             <div className="mt-2 space-y-1 font-mono2 text-[10px] text-zinc-400">
-              <div>• Угроза растёт каждый ход: чем больше зон и чем выше акт, тем быстрее.</div>
-              <div>• Победа в обороне: −4. Потеря зоны: +6. Провал штурма: +9.</div>
-              <div>• ЯЙЦО-ПРИМАНКА снижает угрозу на 18 — главный инструмент.</div>
-              <div className="text-red-400">• При 100% герои берут Дез Эгг штурмом. Конец.</div>
+              <div>• Растёт каждый ход: от числа секторов, акта и агрессивных действий.</div>
+              <div>• Отражённый рейд: −4 · Потеря сектора: +3 · Провал штурма: +4.</div>
+              <div>• Снижают: Egg Decoy, False Flag, Counterintel, Pacify, Broadcast Centers и пленные герои.</div>
+              <div className="text-red-400">• При 100% объединённый флот штурмует Death Egg. Поражение.</div>
             </div>
           </Panel>
 
-          <Panel title="ПЛЕННИКИ" icon="🔒">
+          {doc && (
+            <Panel title="ДЕЙСТВУЮЩАЯ ДОКТРИНА" icon={doc.icon}>
+              <div className="font-display text-[12px] text-eggyellow">{doc.name}</div>
+              <p className="mt-1 text-[11px] text-zinc-400">{doc.desc}</p>
+              <div className="mt-1 font-mono2 text-[10px] text-cyan-300">{doc.effects}</div>
+            </Panel>
+          )}
+
+          <Panel title="EGG PRISON" icon="🔒">
             {s.capturedHeroes === 0 ? (
               <div className="font-mono2 text-[11px] text-zinc-500">
-                Камеры пусты. Постройте Тюремное Яйцо и запускайте операцию «Захват героя».
+                Камеры пусты. Постройте Egg Prison и проводите операцию «Захват».
               </div>
             ) : (
               <div className="space-y-2">
@@ -132,11 +155,9 @@ export function OpsTab({ s, a }: { s: GameState; a: GameActions }) {
                     <div key={id} className="flex items-center gap-2 border border-zinc-800 bg-black/40 p-2">
                       <Portrait id={id} size={40} />
                       <div>
-                        <div className="font-display text-[11px] text-zinc-200">
-                          {HERO_MAP[id].name}
-                        </div>
+                        <div className="font-display text-[11px] text-zinc-200">{HERO_MAP[id].name}</div>
                         <div className="font-mono2 text-[10px] text-zinc-500">
-                          в капсуле · не участвует в рейдах
+                          стазис-капсула · риск побега 7%/ход
                         </div>
                       </div>
                     </div>
@@ -145,10 +166,10 @@ export function OpsTab({ s, a }: { s: GameState; a: GameActions }) {
             )}
           </Panel>
 
-          <Panel title="ПОСЛЕДНИЕ ЦЕЛИ ГЕРОЕВ" icon="📍">
+          <Panel title="ЦЕЛИ ПРОШЛОГО ХОДА" icon="📍">
             {s.lastRaidTargets.length === 0 ? (
               <div className="font-mono2 text-[11px] text-zinc-500">
-                В прошлом ходу герои не атаковали ваши зоны.
+                Рейдов по вашим секторам не зафиксировано.
               </div>
             ) : (
               <div className="flex flex-wrap gap-1">
@@ -164,4 +185,27 @@ export function OpsTab({ s, a }: { s: GameState; a: GameActions }) {
       </div>
     </div>
   );
+}
+
+function advice(s: GameState): string {
+  const unsupplied = ZONES.filter(
+    (z) => s.zones[z.id].owner === "eggman" && !s.zones[z.id].supplied && z.id !== HQ_ID,
+  );
+  if (unsupplied.length)
+    return `«Доктор, ${unsupplied[0].name} отрезан от сети снабжения. Доход оттуда срезан вдвое, оборона просела. Либо берём промежуточный сектор, либо ставим Логистическое Депо.»`;
+  if (s.globalThreat > 70)
+    return "«Доктор, планетарная угроза в красной зоне. Настоятельно рекомендую Эгг-Приманку или операцию «Ложный флаг» вместо очередного штурма.»";
+  if (!s.research)
+    return "«Доктор, научный отдел простаивает без приоритетного проекта. Это буквально сжигание бюджета.»";
+  const weak = ZONES.filter(
+    (z) =>
+      s.zones[z.id].owner === "eggman" &&
+      z.id !== HQ_ID &&
+      Object.values(s.zones[z.id].garrison).reduce((x, y) => x + y, 0) === 0,
+  );
+  if (weak.length)
+    return `«Доктор, в секторе ${weak[0].name} нет гарнизона. Это не оборона, это приглашение.»`;
+  if (s.emeralds < 3 && s.act >= 3)
+    return "«Доктор, темпы сбора Emerald ниже графика. Без семи камней запуск станции невозможен в принципе.»";
+  return "«Доктор, обстановка под контролем. Рекомендую наращивать производство и не забывать про энергобаланс.»";
 }

@@ -55,7 +55,7 @@ export function Ending({
                   win ? "text-eggyellow" : "text-red-500",
                 )}
               >
-                {win ? "ЭГГМАНЛЕНД ОТКРЫТ" : "ИМПЕРИЯ ПАЛА"}
+                {win ? "EGGMANLAND ОТКРЫТ" : "ИМПЕРИЯ ПАЛА"}
               </div>
               <div className="mt-1 font-mono2 text-[11px] tracking-[0.25em] text-zinc-500">
                 {win
@@ -74,7 +74,7 @@ export function Ending({
                 <Stat label="Ходов" value={s.turn} />
                 <Stat label="Акт" value={`${s.act} / 5`} />
                 <Stat label="Зон империи" value={`${owned}/${ZONES.length - 1}`} />
-                <Stat label="Изумрудов" value={`${s.emeralds}/${EMERALDS_TOTAL}`} />
+                <Stat label="Emerald" value={`${s.emeralds}/${EMERALDS_TOTAL}`} />
                 <Stat label="Бадников собрано" value={s.built} />
                 <Stat label="Технологий" value={`${s.researched.length}/${TECHS.length}`} />
                 <Stat label="Побед в битвах" value={s.battlesWon} tone="text-emerald-300" />
@@ -97,14 +97,14 @@ export function Ending({
                 <Portrait id={win ? "orbot" : "cubot"} size={54} className="border border-zinc-700" />
                 <p className="text-[12px] leading-relaxed text-zinc-300">
                   {win
-                    ? "«Доктор, за время кампании вы построили 5 Дез Эггов, из них 1 летает. Это рекорд. Билеты в Эггманлэнд распроданы на три месяца вперёд, а Соник подписал контракт на аттракцион — сам того не зная.»"
-                    : "«Доктор, мы потеряли станцию, но у меня хорошая новость: чертежи шестой версии уже готовы. Как вы и говорили: злодейство — это марафон, а не спринт.»"}
+                    ? "«Доктор, за карьеру вы построили пять станций «Death Egg». Одна из них всё ещё на орбите — это абсолютный рекорд отрасли. Энергосеть планеты стабильна, бюджет профицитен, а Sonic формально числится у нас подрядчиком.»"
+                    : "«Доктор, станция потеряна, но позвольте отметить: чертежи шестой итерации уже в капсуле. Как вы однажды сформулировали — это кампания, а не спринт.»"}
                 </p>
               </div>
               <div className="mt-3 font-mono2 text-[10px] leading-relaxed text-zinc-500">
                 {win
-                  ? "ИМПЕРИЯ ЭГГМАНА ПРОЦВЕТАЕТ. МОБИУС ПЛАТИТ АРЕНДУ. СОННИК РАБОТАЕТ В АТТРАКЦИОНЕ."
-                  : "МОБИУС ВОССТАНОВЛЕН. ГЕРОИ ПОБЕДИЛИ. НО ГДЕ-ТО В КОСМОСЕ УЖЕ СКРЕПИТ НОВЫЙ ЧЕРТЁЖ..."}
+                  ? "EGGMAN EMPIRE УСТОЙЧИВА. ЭНЕРГОСЕТЬ СТАБИЛЬНА. ОППОЗИЦИЯ — В ЛИЦЕ ОДНОГО ЕЖА."
+                  : "МОБИУС ВОССТАНОВЛЕН. ФЕДЕРАЦИЯ ТОРЖЕСТВУЕТ. ДОСЬЕ «РОБОТНИК И.» ОСТАЁТСЯ ОТКРЫТЫМ."}
               </div>
             </Panel>
           </div>
